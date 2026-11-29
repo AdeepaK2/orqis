@@ -1,0 +1,173 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------- Design tokens (RGB triples, consumed by Tailwind) ---------- */
+:root {
+  color-scheme: light;
+  --bg: 246 247 246;
+  --surface: 255 255 255;
+  --surface-2: 243 245 244;
+  --surface-3: 234 237 235;
+  --border: 228 231 229;
+  --text: 22 27 24;
+  --muted: 98 108 102;
+  --faint: 146 154 149;
+  --brand: 30 125 79;
+  --brand-strong: 22 102 63;
+  --brand-soft: 226 243 232;
+  --brand-ink: 21 98 60;
+  --on-brand: 255 255 255;
+  --info: 37 99 199;
+  --info-soft: 230 239 252;
+  --warn: 166 104 0;
+  --warn-soft: 253 243 222;
+  --danger: 196 48 49;
+  --danger-soft: 252 233 233;
+
+  /* chart roles (dataviz reference palette, light) */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: 14 17 15;
+  --surface: 22 26 24;
+  --surface-2: 29 34 31;
+  --surface-3: 38 44 41;
+  --border: 42 49 45;
+  --text: 232 236 233;
+  --muted: 156 166 160;
+  --faint: 112 121 116;
+  --brand: 62 178 116;
+  --brand-strong: 86 196 136;
+  --brand-soft: 27 52 39;
+  --brand-ink: 118 214 160;
+  --on-brand: 8 20 13;
+  --info: 110 160 240;
+  --info-soft: 28 40 62;
+  --warn: 240 180 60;
+  --warn-soft: 56 44 20;
+  --danger: 240 110 110;
+  --danger-soft: 62 28 28;
+
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --grid: #303030;
+  --axis: #474747;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-bg font-sans text-[13.5px] text-ink antialiased;
+  font-feature-settings: 'cv11', 'ss01';
+  overflow: hidden;
+}
+
+/* Frameless window drag regions */
+.drag {
+  -webkit-app-region: drag;
+}
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* Scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--border)) transparent;
+}
+
+:focus-visible {
+  outline: 2px solid rgb(var(--brand) / 0.6);
+  outline-offset: 2px;
+}
+
+input[type='range'] {
+  accent-color: rgb(var(--brand));
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Markdown inside chat bubbles */
+.prose-chat {
+  @apply leading-relaxed;
+}
+.prose-chat > * + * {
+  margin-top: 0.6em;
+}
+.prose-chat h1,
+.prose-chat h2,
+.prose-chat h3 {
+  @apply font-semibold text-ink;
+}
+.prose-chat h3 {
+  @apply text-[14px];
+}
+.prose-chat ul {
+  @apply list-disc pl-5;
+}
+.prose-chat ol {
+  @apply list-decimal pl-5;
+}
+.prose-chat li + li {
+  margin-top: 0.2em;
+}
+.prose-chat strong {
+  @apply font-semibold;
+}
+.prose-chat code {
+  @apply rounded bg-surface-2 px-1 py-0.5 font-mono text-[12px];
+}
+.prose-chat pre {
+  @apply overflow-x-auto rounded-lg border border-line bg-surface-2 p-3 font-mono text-[12px];
+}
+.prose-chat pre code {
+  @apply bg-transparent p-0;
+}
+.prose-chat table {
+  @apply w-full border-collapse text-[12.5px];
+}
+.prose-chat th,
+.prose-chat td {
+  @apply border-b border-line px-2 py-1.5 text-left;
+}
+.prose-chat th {
+  @apply font-medium text-muted;
+}
+.prose-chat td {
+  font-variant-numeric: tabular-nums;
+}
+
+.caret > :last-child::after {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 14px;
+  margin-left: 2px;
+  vertical-align: -2px;
+  background: rgb(var(--brand));
+  animation: caret-blink 1s ease-in-out infinite;
+}
+
+@keyframes caret-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
