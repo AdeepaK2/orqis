@@ -3,12 +3,14 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "orquis"
+name = "orqis"
 version = "0.1.0"
 description = "Local agent harness and agentic research framework"
 readme = "README.md"
+license = { file = "LICENSE" }
 requires-python = ">=3.10"
 dependencies = []
 
 [tool.setuptools.packages.find]
-include = ["agentic_core*"]
+where = ["packages"]
+include = ["orqis_core*"]
