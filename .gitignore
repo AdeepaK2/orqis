@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+.pytest_cache/
+
+# Node / Electron
+node_modules/
+dist/
+out/
+
+# Local model weights & runtime binaries
+models/*
+!models/.gitkeep
+runtime/*
+!runtime/.gitkeep
+
+# Experiment outputs
+experiments/results/*
+!experiments/results/.gitkeep
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
