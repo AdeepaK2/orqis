@@ -10,6 +10,7 @@ import { useProjects } from './projects'
 import { useRun } from './run'
 import { useResources } from './resources'
 import { useEngineSettings, type EngineSettings } from './settings'
+import { useImages } from './images'
 import { useTools } from './tools'
 
 /**
@@ -57,6 +58,7 @@ export function startEngineConnection(): () => void {
           void refreshAgents()
           void useLab.getState().refresh()
           void useProjects.getState().refresh()
+          void useImages.getState().refresh()
           void useEngineSettings.getState().refresh()
           if (!wasLive) {
             // Live engine: the Workspace starts on real chat, and the autonomous view starts empty (no demo run).
@@ -78,6 +80,7 @@ export function startEngineConnection(): () => void {
           else if (e.type === 'settings.changed') useEngineSettings.getState().ingest(e.data as EngineSettings)
           else if (/^(tools?|approval)\./.test(e.type)) useTools.getState().onEvent(e.type, e.data)
           else if (e.type.startsWith('experiment.')) useLab.getState().onEvent(e.type, e.data)
+          else if (/^images?\./.test(e.type)) useImages.getState().onEvent(e.type, e.data)
       }
     }
   })

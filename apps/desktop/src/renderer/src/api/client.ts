@@ -37,7 +37,7 @@ export interface ResourceSample {
 export type EngineEvent =
   | { type: 'hello'; data: { version: string; system: SystemInfo; history: ResourceSample[] } }
   | { type: 'resources.sample'; ts: number; data: ResourceSample }
-  | { type: `model${string}` | `chat.${string}` | `tool${string}` | `approval.${string}` | `run.${string}` | `step.${string}` | `route.${string}` | `agents.${string}` | `projects.${string}` | `settings.${string}` | `experiment.${string}`; ts: number; data: unknown }
+  | { type: `model${string}` | `chat.${string}` | `tool${string}` | `approval.${string}` | `run.${string}` | `step.${string}` | `route.${string}` | `agents.${string}` | `projects.${string}` | `settings.${string}` | `experiment.${string}` | `image.${string}` | `images.${string}`; ts: number; data: unknown }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = (init.method ?? 'GET').toUpperCase()

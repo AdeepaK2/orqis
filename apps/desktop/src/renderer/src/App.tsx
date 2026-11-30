@@ -8,6 +8,7 @@ import { AgentsPage } from '@/pages/Agents'
 import { ComingSoonPage } from '@/pages/ComingSoon'
 import { HistoryPage } from '@/pages/History'
 import { HomePage } from '@/pages/Home'
+import { ImagesPage } from '@/pages/Images'
 import { ModelsPage } from '@/pages/Models'
 import { OrchestrationPage } from '@/pages/Orchestration'
 import { ProjectsPage } from '@/pages/Projects'
@@ -33,6 +34,7 @@ const PAGES: Record<PageId, ComponentType> = {
   history: HistoryPage,
   settings: SettingsPage,
   research: ResearchLabPage,
+  images: ImagesPage,
   automations: ComingSoonPage,
   integrations: ComingSoonPage
 }

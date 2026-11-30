@@ -7,6 +7,7 @@ import {
   FolderClosed,
   History,
   House,
+  ImageIcon,
   MessageSquareText,
   Network,
   Plug,
@@ -37,6 +38,7 @@ interface NavItem {
 const MAIN: NavItem[] = [
   { id: 'home', label: 'Home', icon: House },
   { id: 'workspace', label: 'Workspace', icon: MessageSquareText },
+  { id: 'images', label: 'Images', icon: ImageIcon },
   { id: 'projects', label: 'Projects', icon: FolderClosed },
   { id: 'agents', label: 'Agents', icon: Bot },
   { id: 'models', label: 'Models', icon: Box },

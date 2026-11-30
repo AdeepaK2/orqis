@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown, ChevronRight, Code2, ExternalLink, FilePen, FileText, FolderOpen, FolderSearch, Hand, Loader2, SquareTerminal, Table2, Trash2, Wrench, type LucideIcon } from 'lucide-react'
+import { ChevronDown, ChevronRight, Code2, ImageIcon, ExternalLink, FilePen, FileText, FolderOpen, FolderSearch, Hand, Loader2, SquareTerminal, Table2, Trash2, Wrench, type LucideIcon } from 'lucide-react'
 import { BACKEND_URL } from '@/api/client'
 import { Badge } from '@/components/ui'
 import { cn } from '@/lib/util'
@@ -16,7 +16,8 @@ const ICONS: Record<string, LucideIcon> = {
   delete_file: Trash2,
   run_python: Code2,
   run_command: SquareTerminal,
-  inspect_table: Table2
+  inspect_table: Table2,
+  generate_image: ImageIcon
 }
 
 const IMAGE = /\.(png|jpe?g|gif|webp|svg)$/i
