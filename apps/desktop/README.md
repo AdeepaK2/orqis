@@ -1,12 +1,14 @@
 # Orqis Studio
 
-Desktop UI for Orqis, built with Electron, React, TypeScript and Tailwind. This is a **UI-only build**: no backend is connected. A simulated engine in `src/renderer/src/store/` generates the runs, model loading, routing decisions and resource usage.
+Desktop UI for Orqis, built with Electron, React, TypeScript and Tailwind.
+
+On launch, Electron starts the Python engine (`apps/api`, see the root README) from the repo's `.venv` and connects to it over a WebSocket (`src/renderer/src/api/client.ts`, `store/connection.ts`). Hardware monitoring is live. Agent runs, models and routing still come from the simulated engine in `src/renderer/src/store/` until later milestones. If the engine can't be reached, the whole UI runs on sample data and shows a **Demo data** badge.
 
 ## Run
 
 ```bash
 npm install
-npm run dev        # launches Electron with hot reload
+npm run dev        # launches Electron (and the engine) with hot reload
 npm run build      # production bundles in out/
 npm run typecheck
 ```
@@ -26,7 +28,11 @@ src/
     └── data/        Types and mock data
 ```
 
-When the FastAPI backend exists, replace the `tick()` simulation in `store/run.ts` and `store/resources.ts` with real data, such as a WebSocket or SSE stream from `apps/api`. The components only read from the stores, so they don't need to change.
+Engine events arrive on one WebSocket and are applied to the stores (`store/connection.ts`). Each milestone replaces one part of the simulation. The components only read from the stores, so they don't need to change.
+
+Environment variables:
+- `ORQIS_NO_BACKEND=1`: don't start the engine (use one you started yourself, or demo mode).
+- `ORQIS_BACKEND_PORT`: engine port (default 8765). If you change it, also update `connect-src` in `src/renderer/index.html`.
 
 ## Notes
 
