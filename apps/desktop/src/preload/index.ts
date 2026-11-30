@@ -1,7 +1,18 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
+
+const backendArg = process.argv.find((a) => a.startsWith('--orqis-backend='))
 
 const api = {
   platform: process.platform,
+  /** Absolute path of a file chosen in an <input type="file"> (File.path was removed in Electron 32). */
+  pathForFile: (file: File): string => webUtils.getPathForFile(file),
+  /** Native folder picker; resolves to an absolute path or null if cancelled. */
+  pickFolder: (): Promise<string | null> => ipcRenderer.invoke('dialog:pick-folder'),
+  /** Open a file with its default app; resolves to an error message, or '' on success. */
+  openPath: (path: string): Promise<string> => ipcRenderer.invoke('shell:open-path', path),
+  showInFolder: (path: string): void => ipcRenderer.send('shell:show-item', path),
+  /** Base URL of the local Orqis engine (FastAPI). */
+  backendUrl: backendArg ? backendArg.slice('--orqis-backend='.length) : 'http://127.0.0.1:8765',
   window: {
     minimize: (): void => ipcRenderer.send('window:minimize'),
     toggleMaximize: (): void => ipcRenderer.send('window:toggle-maximize'),
