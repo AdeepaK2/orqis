@@ -1,11 +1,15 @@
 import { useState } from 'react'
-import { ArrowRight, ArrowUpRight, ChartColumn, CheckCircle2, CircleSlash, FileSearch, FlaskConical, FolderOpen, Sparkles, XCircle } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, MessageSquareText, ChartColumn, CheckCircle2, CircleSlash, FileSearch, FlaskConical, FolderOpen, Sparkles, XCircle } from 'lucide-react'
 import { Badge, Button, Card, CardHeader, Page, inputCls } from '@/components/ui'
 import { Logo } from '@/components/Sidebar'
 import { HISTORY, MODELS } from '@/data/mock'
 import { cn } from '@/lib/util'
 import { useApp } from '@/store/app'
-import { useResources } from '@/store/resources'
+import { fmt, useResources } from '@/store/resources'
+import { useChat } from '@/store/chat'
+import { useConnection } from '@/store/connection'
+import { useModels } from '@/store/models'
+import { useProjects } from '@/store/projects'
 import { useRun } from '@/store/run'
 
 const QUICK = [
@@ -17,23 +21,43 @@ const QUICK = [
 
 export function HomePage(): JSX.Element {
   const setPage = useApp((s) => s.setPage)
-  const projects = useApp((s) => s.projects)
-  const setActiveProject = useApp((s) => s.setActiveProject)
+  const demoProjects = useApp((s) => s.projects)
+  const setDemoProject = useApp((s) => s.setActiveProject)
+  const liveProjects = useProjects((s) => s.projects)
   const send = useRun((s) => s.send)
   const setMode = useRun((s) => s.setMode)
   const residency = useRun((s) => s.residency)
   const { vram, ram, gpu } = useResources()
   const vramLimit = useApp((s) => s.settings.vramLimit)
   const [text, setText] = useState('')
+  const live = useConnection((s) => s.status === 'live')
+  const liveModels = useModels((s) => s.models)
 
   const start = (prompt: string): void => {
-    setMode('autonomous')
-    send(prompt, [])
+    if (live) {
+      // Real chat with the local models; multi-agent task runs arrive in milestone 5.
+      setMode('chat')
+      const chat = useChat.getState()
+      chat.newChat()
+      void chat.send(prompt, [])
+    } else {
+      setMode('autonomous')
+      send(prompt, [])
+    }
     setPage('workspace')
   }
   const hour = new Date().getHours()
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
-  const loaded = MODELS.filter((m) => residency[m.id] === 'loaded').length
+  const projects = live
+    ? liveProjects.map((p) => ({ id: p.id, name: p.name, updated: new Date(p.updated_at * 1000).toLocaleDateString() }))
+    : demoProjects
+  const openProject = (id: string): void => {
+    if (live) useProjects.getState().select(id)
+    else setDemoProject(id)
+    setPage('projects')
+  }
+  const loaded = live ? liveModels.filter((m) => m.state === 'loaded').length : MODELS.filter((m) => residency[m.id] === 'loaded').length
+  const modelCount = live ? liveModels.filter((m) => m.installed).length : MODELS.length
 
   return (
     <Page className="max-w-[1120px]">
@@ -76,8 +100,8 @@ export function HomePage(): JSX.Element {
 
       <div className="mt-6 grid grid-cols-3 gap-4">
         <Card className="col-span-2">
-          <CardHeader title="Recent tasks" action={<Button size="sm" variant="ghost" onClick={() => setPage('history')}>View all</Button>} />
-          <ul className="px-2 pb-2 pt-2">
+          <CardHeader title={live ? 'Recent conversations' : 'Recent tasks'} action={<Button size="sm" variant="ghost" onClick={() => setPage('history')}>View all</Button>} />
+          {live ? <RecentConversations /> : <ul className="px-2 pb-2 pt-2">
             {HISTORY.slice(0, 5).map((h) => {
               const Icon = h.status === 'done' ? CheckCircle2 : h.status === 'stopped' ? CircleSlash : XCircle
               return (
@@ -96,16 +120,16 @@ export function HomePage(): JSX.Element {
                 </li>
               )
             })}
-          </ul>
+          </ul>}
         </Card>
         <div className="space-y-4">
           <Card>
             <CardHeader title="System" action={<Button size="sm" variant="ghost" onClick={() => setPage('resources')}>Details</Button>} />
             <dl className="grid grid-cols-3 gap-2 px-5 pb-5 pt-3 text-center">
               {[
-                [`${vram.toFixed(1)}`, `of ${vramLimit} GB VRAM`],
+                [fmt(vram, 1), `of ${vramLimit} GB VRAM`],
                 [`${ram.toFixed(0)}`, 'GB RAM in use'],
-                [`${Math.round(gpu)}%`, 'GPU']
+                [fmt(gpu, 0, '%'), 'GPU']
               ].map(([v, l]) => (
                 <div key={l} className="rounded-xl bg-surface-2 py-3">
                   <dd className="tabular text-[19px] font-semibold">{v}</dd>
@@ -114,7 +138,7 @@ export function HomePage(): JSX.Element {
               ))}
             </dl>
             <p className="-mt-2 px-5 pb-4 text-[12.5px] text-muted">
-              {loaded} of {MODELS.length} models resident in VRAM
+              {loaded} of {modelCount} models resident in VRAM
             </p>
           </Card>
           <Card>
@@ -123,10 +147,7 @@ export function HomePage(): JSX.Element {
               {projects.slice(0, 3).map((p) => (
                 <li key={p.id}>
                   <button
-                    onClick={() => {
-                      setActiveProject(p.id)
-                      setPage('projects')
-                    }}
+                    onClick={() => openProject(p.id)}
                     className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-surface-2"
                   >
                     <FolderOpen className="h-[18px] w-[18px] text-muted" />
@@ -135,10 +156,43 @@ export function HomePage(): JSX.Element {
                   </button>
                 </li>
               ))}
+              {projects.length === 0 && <li className="px-3 py-2 text-[12.5px] text-muted">No projects yet.</li>}
             </ul>
           </Card>
         </div>
       </div>
     </Page>
+  )
+}
+
+function RecentConversations(): JSX.Element {
+  const conversations = useChat((s) => s.conversations)
+  const models = useModels((s) => s.models)
+  const setPage = useApp((s) => s.setPage)
+  const setMode = useRun((s) => s.setMode)
+  if (!conversations.length) return <p className="px-5 pb-5 pt-3 text-[13px] text-muted">No conversations yet. Ask something above to start one.</p>
+  return (
+    <ul className="px-2 pb-2 pt-2">
+      {conversations.slice(0, 5).map((c) => (
+        <li key={c.id}>
+          <button
+            onClick={() => {
+              setMode('chat')
+              void useChat.getState().open(c.id)
+              setPage('workspace')
+            }}
+            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-surface-2"
+          >
+            <MessageSquareText className="h-[18px] w-[18px] shrink-0 text-muted" />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[13.5px] font-medium">{c.title}</div>
+              <div className="truncate text-[12px] text-muted">{c.preview}</div>
+            </div>
+            {c.last_model && <Badge tone="gray">{models.find((m) => m.id === c.last_model)?.name ?? c.last_model}</Badge>}
+            <span className="tabular w-16 text-right text-[12px] text-muted">{c.message_count} msgs</span>
+          </button>
+        </li>
+      ))}
+    </ul>
   )
 }

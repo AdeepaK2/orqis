@@ -1,5 +1,6 @@
 import { useEffect, type ComponentType } from 'react'
-import { CheckCircle2 } from 'lucide-react'
+import { AlertCircle, CheckCircle2 } from 'lucide-react'
+import { ApprovalDialog } from '@/components/ApprovalDialog'
 import { Sidebar } from '@/components/Sidebar'
 import { TitleBar } from '@/components/TitleBar'
 import type { PageId } from '@/data/types'
@@ -16,6 +17,7 @@ import { SettingsPage } from '@/pages/Settings'
 import { ToolsPage } from '@/pages/Tools'
 import { WorkspacePage } from '@/pages/Workspace'
 import { useApp } from '@/store/app'
+import { startEngineConnection, isLive } from '@/store/connection'
 import { useResources } from '@/store/resources'
 import { useRun } from '@/store/run'
 
@@ -42,7 +44,8 @@ function useSimulation(): void {
     let n = 0
     const id = setInterval(() => {
       useRun.getState().tick((STEP / 1000) * useApp.getState().settings.simSpeed)
-      if (++n % 4 === 0) useResources.getState().tick()
+      // Hardware metrics are real when the engine is connected; simulate only in demo mode.
+      if (++n % 4 === 0 && !isLive()) useResources.getState().tick()
     }, STEP)
     return () => clearInterval(id)
   }, [])
@@ -63,6 +66,7 @@ function useThemeAttribute(): void {
 }
 
 export function App(): JSX.Element {
+  useEffect(() => startEngineConnection(), [])
   useSimulation()
   useThemeAttribute()
   const page = useApp((s) => s.page)
@@ -78,11 +82,16 @@ export function App(): JSX.Element {
           <Page />
         </div>
       </main>
+      <ApprovalDialog />
       <div className="pointer-events-none fixed bottom-5 right-5 z-50 flex flex-col items-end gap-2" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className="flex animate-fade-in items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-[13px] shadow-pop">
-            <CheckCircle2 className="h-4 w-4 text-brand" />
-            {t.msg}
+          <div
+            key={t.id}
+            role={t.tone === 'error' ? 'alert' : undefined}
+            className="pointer-events-auto flex max-w-[460px] animate-fade-in items-start gap-2 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-[13px] shadow-pop"
+          >
+            {t.tone === 'error' ? <AlertCircle className="mt-px h-4 w-4 shrink-0 text-danger" /> : <CheckCircle2 className="mt-px h-4 w-4 shrink-0 text-brand" />}
+            <span>{t.msg}</span>
           </div>
         ))}
       </div>

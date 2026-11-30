@@ -6,28 +6,21 @@ import { uid } from '@/lib/util'
 export type ThemePref = 'light' | 'dark' | 'system'
 export type ResidencyPolicy = 'workflow' | 'lru' | 'static'
 
+/** UI preferences and demo-mode state. Engine settings live in store/settings.ts. */
 export interface Settings {
   vramLimit: number
   ramLimit: number
-  threads: number
-  gpuLayers: number
-  batchSize: number
-  flashAttention: boolean
-  enginePath: string
   residencyPolicy: ResidencyPolicy
   autoRouting: boolean
   approvals: boolean
   fallback: 'smaller-model' | 'cpu-offload' | 'stop'
-  contextBudget: number
   simSpeed: number
-  saveHistory: boolean
-  telemetry: boolean
-  redactPaths: boolean
 }
 
 interface Toast {
   id: string
   msg: string
+  tone: 'ok' | 'error'
 }
 
 interface AppState {
@@ -49,7 +42,7 @@ interface AppState {
   updateProject: (id: string, patch: Partial<Project>) => void
   addProject: (name: string, folder: string) => void
   toasts: Toast[]
-  toast: (msg: string) => void
+  toast: (msg: string, tone?: 'ok' | 'error') => void
 }
 
 const readTheme = (): ThemePref => {
@@ -77,20 +70,11 @@ export const useApp = create<AppState>((set, get) => ({
   settings: {
     vramLimit: 8,
     ramLimit: 32,
-    threads: 8,
-    gpuLayers: 99,
-    batchSize: 512,
-    flashAttention: true,
-    enginePath: 'runtime\\llama.cpp\\llama-server.exe',
     residencyPolicy: 'workflow',
     autoRouting: true,
     approvals: true,
     fallback: 'smaller-model',
-    contextBudget: 16000,
-    simSpeed: 1,
-    saveHistory: true,
-    telemetry: false,
-    redactPaths: true
+    simSpeed: 1
   },
   updateSettings: (patch) => set({ settings: { ...get().settings, ...patch } }),
   agents: AGENTS,
@@ -118,9 +102,9 @@ export const useApp = create<AppState>((set, get) => ({
     set({ projects: [p, ...get().projects], activeProjectId: p.id })
   },
   toasts: [],
-  toast: (msg) => {
-    const t = { id: uid('toast'), msg }
+  toast: (msg, tone = 'ok') => {
+    const t: Toast = { id: uid('toast'), msg, tone }
     set({ toasts: [...get().toasts, t] })
-    setTimeout(() => set({ toasts: get().toasts.filter((x) => x.id !== t.id) }), 2800)
+    setTimeout(() => set({ toasts: get().toasts.filter((x) => x.id !== t.id) }), tone === 'error' ? 7000 : 3200)
   }
 }))

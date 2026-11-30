@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { ChevronRight, Copy, Minus, Square, X } from 'lucide-react'
 import type { PageId } from '@/data/types'
 import { useApp } from '@/store/app'
-import { useActiveRun } from '@/store/run'
+import { useChat } from '@/store/chat'
+import { useConnection } from '@/store/connection'
+import { useActiveRun, useRun } from '@/store/run'
 
 const NAMES: Record<PageId, string> = {
   home: 'Home',
@@ -23,6 +25,11 @@ const NAMES: Record<PageId, string> = {
 export function TitleBar(): JSX.Element {
   const page = useApp((s) => s.page)
   const run = useActiveRun()
+  const live = useConnection((s) => s.status === 'live')
+  const mode = useRun((s) => s.mode)
+  const liveChat = live && mode === 'chat'
+  const chatTitle = useChat((s) => s.title)
+  const crumb = liveChat ? chatTitle : run?.title
   const bridge = window.orqis
   const [maximized, setMaximized] = useState(false)
 
@@ -32,10 +39,10 @@ export function TitleBar(): JSX.Element {
     <header className="drag flex h-12 shrink-0 items-center pl-8">
       <nav className="flex min-w-0 items-center gap-2 text-[13.5px]" aria-label="Breadcrumb">
         <span className={page === 'workspace' ? 'text-muted' : 'font-medium text-ink'}>{NAMES[page]}</span>
-        {page === 'workspace' && run && (
+        {page === 'workspace' && crumb && (
           <>
             <ChevronRight className="h-3.5 w-3.5 text-faint" />
-            <span className="truncate font-medium text-ink">{run.title}</span>
+            <span className="truncate font-medium text-ink">{crumb}</span>
           </>
         )}
       </nav>

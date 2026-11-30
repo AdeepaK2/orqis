@@ -1,21 +1,28 @@
 import { useState } from 'react'
 import { Bot, Plus, Sparkles, Trash2, Wand2 } from 'lucide-react'
-import { Badge, Button, Card, Field, Modal, Page, PageHeader, Toggle, inputCls } from '@/components/ui'
-import { MODELS, modelLabel } from '@/data/mock'
+import { Badge, Button, Card, Field, FieldGroup, Modal, Page, PageHeader, Toggle, inputCls } from '@/components/ui'
+import { MODELS } from '@/data/mock'
+import { useModelLabel } from '@/lib/modelName'
 import type { Agent } from '@/data/types'
 import { cn } from '@/lib/util'
 import { useApp } from '@/store/app'
+import { useConnection } from '@/store/connection'
+import { useModels } from '@/store/models'
+import { createAgentLive, deleteAgentLive, updateAgentLive } from '@/store/liveAgents'
 import { useActiveRun } from '@/store/run'
+import { useTools } from '@/store/tools'
 
 const ROLE_TONE: Record<Agent['role'], 'blue' | 'green' | 'amber' | 'gray'> = { Planner: 'blue', Executor: 'green', Reviewer: 'amber', Custom: 'gray' }
 
 export function AgentsPage(): JSX.Element {
+  const modelLabel = useModelLabel()
   const agents = useApp((s) => s.agents)
   const tools = useApp((s) => s.tools)
   const updateAgent = useApp((s) => s.updateAgent)
   const settings = useApp((s) => s.settings)
   const updateSettings = useApp((s) => s.updateSettings)
   const run = useActiveRun()
+  const live = useConnection((s) => s.status === 'live')
   const [editing, setEditing] = useState<Agent | 'new' | null>(null)
 
   const statusOf = (a: Agent): { label: string; tone: 'green' | 'amber' | 'gray' | 'outline' } => {
@@ -36,6 +43,7 @@ export function AgentsPage(): JSX.Element {
           </Button>
         }
       />
+      {!live && (
       <Card className="mb-5 flex items-center gap-4 px-5 py-4">
         <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-soft text-brand-ink">
           <Wand2 className="h-5 w-5" />
@@ -46,6 +54,7 @@ export function AgentsPage(): JSX.Element {
         </div>
         <Toggle checked={settings.autoRouting} onChange={(v) => updateSettings({ autoRouting: v })} label="Automatic agent selection" />
       </Card>
+      )}
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-3">
         {agents.map((a) => {
           const st = statusOf(a)
@@ -62,7 +71,7 @@ export function AgentsPage(): JSX.Element {
                     {!a.builtin && <Badge tone="outline">Custom</Badge>}
                   </div>
                 </div>
-                <Toggle checked={a.active} onChange={(v) => updateAgent(a.id, { active: v })} label={`Activate ${a.name}`} />
+                <Toggle checked={a.active} onChange={(v) => (live ? void updateAgentLive(a.id, { active: v }) : updateAgent(a.id, { active: v }))} label={`Activate ${a.name}`} />
               </div>
               <p className="mt-3 flex-1 text-[12.5px] text-muted">{a.description}</p>
               <dl className="mt-4 space-y-1.5 text-[12.5px]">
@@ -94,7 +103,18 @@ export function AgentsPage(): JSX.Element {
 }
 
 function AgentEditor({ agent, onClose }: { agent: Agent | null; onClose: () => void }): JSX.Element {
-  const tools = useApp((s) => s.tools)
+  const demoTools = useApp((s) => s.tools)
+  const live = useConnection((s) => s.status === 'live')
+  const groups = useTools((s) => s.info?.groups)
+  // Live: the engine's real tool groups; demo: the sample list.
+  const tools = live && groups ? groups.map((g) => ({ id: g.id, name: g.name })) : demoTools
+  const liveModels = useModels((s) => s.models)
+  // Live: the engine's downloaded models (plus the agent's current one, even if it was removed); demo: the samples.
+  const models = live
+    ? liveModels
+        .filter((m) => m.installed || m.id === agent?.modelId)
+        .map((m) => ({ id: m.id, name: m.name, detail: [m.params, ...m.caps.slice(0, 2)].filter(Boolean).join(' · ') + (m.installed ? '' : ' · not downloaded') }))
+    : MODELS.map((m) => ({ id: m.id, name: m.name, detail: `${m.params} · ${m.caps.slice(0, 2).join(', ')}` }))
   const { updateAgent, addAgent, removeAgent, toast } = useApp.getState()
   const [draft, setDraft] = useState<Omit<Agent, 'id' | 'builtin'>>(
     agent ?? { name: '', role: 'Custom', description: '', instructions: '', modelId: 'small', tools: [], active: true }
@@ -107,7 +127,8 @@ function AgentEditor({ agent, onClose }: { agent: Agent | null; onClose: () => v
         className="space-y-4 p-5"
         onSubmit={(e) => {
           e.preventDefault()
-          if (agent) updateAgent(agent.id, draft)
+          if (live) void (agent ? updateAgentLive(agent.id, draft) : createAgentLive(draft))
+          else if (agent) updateAgent(agent.id, draft)
           else addAgent(draft)
           toast(agent ? 'Agent updated' : `Agent “${draft.name}” created`)
           onClose()
@@ -131,9 +152,9 @@ function AgentEditor({ agent, onClose }: { agent: Agent | null; onClose: () => v
         <Field label="Role-specific instructions" hint="Prepended to this agent's system prompt.">
           <textarea value={draft.instructions} onChange={(e) => set({ instructions: e.target.value })} rows={4} className={cn(inputCls, 'resize-none')} />
         </Field>
-        <Field label="Model">
+        <FieldGroup label="Model">
           <div className="grid grid-cols-3 gap-2">
-            {MODELS.map((m) => (
+            {models.map((m) => (
               <button
                 type="button"
                 key={m.id}
@@ -141,14 +162,12 @@ function AgentEditor({ agent, onClose }: { agent: Agent | null; onClose: () => v
                 className={cn('rounded-xl border px-3 py-2.5 text-left', draft.modelId === m.id ? 'border-brand bg-brand-soft/60' : 'border-line hover:bg-surface-2')}
               >
                 <div className="text-[13px] font-medium">{m.name}</div>
-                <div className="text-[11.5px] text-muted">
-                  {m.params} · {m.caps.slice(0, 2).join(', ')}
-                </div>
+                <div className="truncate text-[11.5px] text-muted">{m.detail}</div>
               </button>
             ))}
           </div>
-        </Field>
-        <Field label="Tools">
+        </FieldGroup>
+        <FieldGroup label="Tools">
           <div className="flex flex-wrap gap-2">
             {tools.map((t) => {
               const on = draft.tools.includes(t.id)
@@ -164,7 +183,7 @@ function AgentEditor({ agent, onClose }: { agent: Agent | null; onClose: () => v
               )
             })}
           </div>
-        </Field>
+        </FieldGroup>
         <div className="flex items-center gap-2 pt-2">
           {agent && !agent.builtin && (
             <Button
@@ -172,7 +191,8 @@ function AgentEditor({ agent, onClose }: { agent: Agent | null; onClose: () => v
               variant="danger"
               icon={Trash2}
               onClick={() => {
-                removeAgent(agent.id)
+                if (live) void deleteAgentLive(agent.id)
+                else removeAgent(agent.id)
                 toast('Agent deleted')
                 onClose()
               }}

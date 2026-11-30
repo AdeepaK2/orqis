@@ -297,12 +297,14 @@ export function StackedBar({
   segments,
   total,
   unit = ' GB',
-  className
+  className,
+  showFree = true
 }: {
   segments: { name: string; value: number; color: string }[]
   total: number
   unit?: string
   className?: string
+  showFree?: boolean
 }): JSX.Element {
   const [hover, setHover] = useState<number | null>(null)
   const used = segments.reduce((s, x) => s + x.value, 0)
@@ -331,10 +333,10 @@ export function StackedBar({
             </span>
           </span>
         ))}
-        <span className={cn('tabular ml-auto text-muted')}>
+        {showFree && <span className={cn('tabular ml-auto text-muted')}>
           Free {(total - used).toFixed(1)}
           {unit}
-        </span>
+        </span>}
       </div>
     </div>
   )

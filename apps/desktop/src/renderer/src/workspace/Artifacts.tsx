@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { ChartColumn, Eye, FileText, FileType, Paperclip } from 'lucide-react'
+import { ChartColumn, Eye, FileText, FileType, FolderOpen, Paperclip } from 'lucide-react'
+import { BACKEND_URL } from '@/api/client'
+import { filePreviewUrl } from '@/store/tools'
 import { BarChart } from '@/components/charts'
 import { Modal } from '@/components/ui'
 import { MONTHLY_SALES } from '@/data/mock'
@@ -34,12 +36,25 @@ export function ArtifactsCard({ artifacts, pending }: { artifacts: Artifact[]; p
                   <k.icon className="h-5 w-5" strokeWidth={1.8} />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13.5px] font-medium">{a.name}</div>
+                  <div className="truncate text-[13.5px] font-medium" title={a.path ?? a.name}>
+                    {a.name}
+                  </div>
                   <div className="text-[12.5px] text-muted">
-                    {k.label} · {a.size}
+                    {k.label}
+                    {a.size ? ` · ${a.size}` : ''}
                   </div>
                 </div>
-                <button onClick={() => setOpen(a)} className="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-ink" aria-label={`Preview ${a.name}`}>
+                {a.path && (
+                  <button onClick={() => window.orqis?.showInFolder(a.path!)} className="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-ink" aria-label={`Show ${a.name} in folder`} title="Show in folder">
+                    <FolderOpen className="h-[18px] w-[18px]" />
+                  </button>
+                )}
+                <button
+                  onClick={() => (a.path && a.kind !== 'chart' ? void window.orqis?.openPath(a.path) : setOpen(a))}
+                  className="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-ink"
+                  aria-label={`Open ${a.name}`}
+                  title={a.path && a.kind !== 'chart' ? 'Open with its default app' : 'Preview'}
+                >
                   <Eye className="h-[18px] w-[18px]" />
                 </button>
               </div>
@@ -57,6 +72,12 @@ export function ArtifactsCard({ artifacts, pending }: { artifacts: Artifact[]; p
 const salesData = MONTHLY_SALES.map((d) => ({ label: d.m, value: d.v }))
 
 function ArtifactPreview({ artifact }: { artifact: Artifact }): JSX.Element {
+  if (artifact.path)
+    return (
+      <div className="flex justify-center bg-white p-4">
+        <img src={filePreviewUrl(artifact.path, BACKEND_URL)} alt={artifact.name} className="max-h-[70vh] max-w-full object-contain" />
+      </div>
+    )
   if (artifact.kind === 'chart')
     return (
       <div className="p-6">

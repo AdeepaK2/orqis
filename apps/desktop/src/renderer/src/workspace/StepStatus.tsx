@@ -1,4 +1,4 @@
-import { Check, Hand, Loader2, X } from 'lucide-react'
+import { Check, Hand, Loader2, Minus, X } from 'lucide-react'
 import type { StepStatus } from '@/data/types'
 import { cn } from '@/lib/util'
 
@@ -21,6 +21,18 @@ export function StepStatusMark({ status, progress = 0, size = 22 }: { status: St
     return (
       <span className="flex shrink-0 items-center justify-center rounded-full bg-warn-soft text-warn ring-2 ring-warn/50" style={box} aria-label="Waiting for approval">
         <Hand className="h-[55%] w-[55%]" strokeWidth={2.2} />
+      </span>
+    )
+  if (status === 'failed')
+    return (
+      <span className="flex shrink-0 items-center justify-center rounded-full bg-danger text-white" style={box} aria-label="Failed">
+        <X className="h-[60%] w-[60%]" strokeWidth={3} />
+      </span>
+    )
+  if (status === 'skipped')
+    return (
+      <span className="flex shrink-0 items-center justify-center rounded-full border-2 border-line bg-surface-2 text-faint" style={box} aria-label="Skipped">
+        <Minus className="h-[55%] w-[55%]" strokeWidth={3} />
       </span>
     )
   if (status === 'cancelled')

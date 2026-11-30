@@ -15,13 +15,31 @@ export type PageId =
 
 export type StepIcon = 'folder' | 'chart' | 'code' | 'shield' | 'file' | 'search' | 'brain' | 'pen'
 
-export type StepStatus = 'pending' | 'loading' | 'running' | 'awaiting' | 'done' | 'cancelled'
+export type StepStatus = 'pending' | 'loading' | 'running' | 'awaiting' | 'done' | 'cancelled' | 'failed' | 'skipped'
 
 export interface Artifact {
   id: string
   name: string
   kind: 'chart' | 'pdf' | 'csv' | 'md'
   size: string
+  /** Absolute path (live runs): opened with the default app, images previewed. */
+  path?: string
+}
+
+/** A tool call made while running a live step (same shape as chat tool calls). */
+export interface StepToolCall {
+  id: string
+  name: string
+  title: string
+  args: Record<string, unknown>
+  status: 'running' | 'ok' | 'error' | 'denied'
+  error?: string | null
+  preview?: string
+  duration_ms?: number
+  files?: string[]
+  files_abs?: string[]
+  snapshot?: string | null
+  approval?: string | null
 }
 
 export interface Step {
@@ -41,9 +59,18 @@ export interface Step {
   tokenBudget: number
   approval?: boolean
   produces?: Artifact
+  // live runs only
+  output?: string
+  toolCalls?: StepToolCall[]
+  files?: string[]
+  filesAbs?: string[]
+  error?: string | null
+  warning?: string | null
+  startedAt?: number
+  finishedAt?: number
 }
 
-export type RunStatus = 'running' | 'awaiting' | 'done' | 'stopped'
+export type RunStatus = 'planning' | 'running' | 'awaiting' | 'done' | 'stopped' | 'failed'
 
 export interface Run {
   id: string
@@ -54,6 +81,35 @@ export interface Run {
   elapsed: number
   artifacts: Artifact[]
   startedAt: string
+  // live runs only
+  live?: boolean
+  conversationId?: string
+  messageId?: string
+  error?: string | null
+  final?: string
+  createdTs?: number
+  finishedTs?: number | null
+  planSec?: number | null
+  estimate?: RouteEstimate | null
+}
+
+/** Expected time of a plan: model generation plus model switches. */
+export interface PlanCost {
+  total_s: number
+  load_s: number
+  exec_s: number
+  switches: number
+  steps: { step_id: string; label: string; model_id: string; load_s: number; exec_s: number; evicted: string[] }[]
+}
+
+/** The router's plan for a run vs the static + LRU baseline, and what actually happened. */
+export interface RouteEstimate {
+  router: 'static' | 'adaptive'
+  policy: string
+  plan: PlanCost
+  baseline: PlanCost
+  baseline_label: string
+  actual?: { switches: number; load_s: number; hidden_load_s?: number }
 }
 
 export interface Message {

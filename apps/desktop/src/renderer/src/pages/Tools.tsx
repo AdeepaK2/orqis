@@ -4,10 +4,18 @@ import { Badge, Card, CardHeader, Page, PageHeader, Segmented, Toggle } from '@/
 import type { Permission, Tool } from '@/data/types'
 import { cn } from '@/lib/util'
 import { useApp } from '@/store/app'
+import { useConnection } from '@/store/connection'
+import { LiveToolsPage } from './LiveTools'
 
 const CAT_ICON: Record<Tool['category'], typeof Play> = { Files: FileCog, Execution: Play, Analysis: ChartColumn, Output: BoxSelect }
 
 export function ToolsPage(): JSX.Element {
+  const live = useConnection((st) => st.status === 'live')
+  return live ? <LiveToolsPage /> : <DemoToolsPage />
+}
+
+/** Demo mode: simulated permissions and terminal. */
+function DemoToolsPage(): JSX.Element {
   const tools = useApp((s) => s.tools)
   const updateTool = useApp((s) => s.updateTool)
   const projects = useApp((s) => s.projects)

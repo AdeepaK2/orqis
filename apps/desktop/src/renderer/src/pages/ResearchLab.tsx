@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Beaker, Download, FileJson, FlaskConical, Play, Route, Table2 } from 'lucide-react'
 import { ScatterChart, type ScatterSeries } from '@/components/charts'
-import { Badge, Button, Card, CardHeader, Field, Page, PageHeader, Progress, Segmented, inputCls } from '@/components/ui'
+import { Badge, Button, Card, CardHeader, Field, FieldGroup, Page, PageHeader, Progress, Segmented, inputCls } from '@/components/ui'
 import { cn, downloadText } from '@/lib/util'
 import { useApp } from '@/store/app'
+import { useConnection } from '@/store/connection'
+import { LiveResearchLabPage } from './LiveResearchLab'
 
 const DATASETS = ['DataAnalysis-50 (50 tasks)', 'DocQA-mini (80 tasks)', 'CodeFix-30 (30 tasks)', 'Mixed workload (160 tasks)']
 
@@ -32,16 +34,16 @@ const SCATTER: ScatterSeries[] = ALGOS.map((a, ai) => ({
 }))
 
 const TRACE = [
-  { t: '00:00.0', kind: 'route', msg: 'task 12 · step 1 → small-model (score 0.88)' },
-  { t: '00:02.1', kind: 'memory', msg: 'VRAM 2.2 / 8.0 GB · small-model resident' },
-  { t: '00:02.2', kind: 'route', msg: 'task 12 · step 2 → reasoning-model (score 0.93)' },
-  { t: '00:02.2', kind: 'memory', msg: 'evict coding-model (next use: step 4) · load reasoning-model 4.3s' },
-  { t: '00:19.8', kind: 'route', msg: 'task 12 · step 3 → coding-model (score 0.91)' },
-  { t: '00:19.8', kind: 'memory', msg: 'evict small-model (not used again) · load coding-model 2.1s' },
-  { t: '00:31.0', kind: 'route', msg: 'task 12 · step 4 → reasoning-model (resident, no switch)' }
+  { t: '00:00.0', kind: 'route', msg: 'task 12 · step 1 → Qwen3 1.7B (score 0.88)' },
+  { t: '00:02.1', kind: 'memory', msg: 'VRAM 2.2 / 8.0 GB · Qwen3 1.7B resident' },
+  { t: '00:02.2', kind: 'route', msg: 'task 12 · step 2 → Qwen3 8B (score 0.93)' },
+  { t: '00:02.2', kind: 'memory', msg: 'evict Qwen3 4B (next use: step 4) · load Qwen3 8B 4.3s' },
+  { t: '00:19.8', kind: 'route', msg: 'task 12 · step 3 → Qwen3 4B (score 0.91)' },
+  { t: '00:19.8', kind: 'memory', msg: 'evict Qwen3 1.7B (not used again) · load Qwen3 4B 2.1s' },
+  { t: '00:31.0', kind: 'route', msg: 'task 12 · step 4 → Qwen3 8B (resident, no switch)' }
 ]
 
-export function ResearchLabPage(): JSX.Element {
+function DemoResearchLabPage(): JSX.Element {
   const toast = useApp((s) => s.toast)
   const [dataset, setDataset] = useState(DATASETS[0])
   const [baselines, setBaselines] = useState<Record<string, boolean>>({ static: true, lru: true })
@@ -109,7 +111,7 @@ export function ResearchLabPage(): JSX.Element {
                 ))}
               </select>
             </Field>
-            <Field label="Baselines">
+            <FieldGroup label="Baselines">
               <div className="space-y-1.5">
                 {ALGOS.filter((a) => a.baseline).map((a) => (
                   <label key={a.id} className="flex items-center gap-2 text-[13px]">
@@ -121,7 +123,7 @@ export function ResearchLabPage(): JSX.Element {
                   <input type="checkbox" checked disabled /> Orqis adaptive (always included)
                 </label>
               </div>
-            </Field>
+            </FieldGroup>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Repeats">
                 <input type="number" min={1} max={10} value={repeats} onChange={(e) => setRepeats(+e.target.value)} className={inputCls} />
@@ -246,4 +248,9 @@ export function ResearchLabPage(): JSX.Element {
       </div>
     </Page>
   )
+}
+
+export function ResearchLabPage(): JSX.Element {
+  const live = useConnection((s) => s.status === 'live')
+  return live ? <LiveResearchLabPage /> : <DemoResearchLabPage />
 }

@@ -5,6 +5,8 @@ import { HISTORY, modelLabel } from '@/data/mock'
 import type { HistoryItem } from '@/data/types'
 import { cn, downloadText } from '@/lib/util'
 import { useApp } from '@/store/app'
+import { useConnection } from '@/store/connection'
+import { LiveHistoryPage } from './LiveHistory'
 import { LOG_DOT } from '@/workspace/LivePanel'
 
 const STATUS: Record<HistoryItem['status'], { tone: 'green' | 'gray' | 'red'; label: string }> = {
@@ -14,6 +16,11 @@ const STATUS: Record<HistoryItem['status'], { tone: 'green' | 'gray' | 'red'; la
 }
 
 export function HistoryPage(): JSX.Element {
+  const live = useConnection((s) => s.status === 'live')
+  return live ? <LiveHistoryPage /> : <DemoHistoryPage />
+}
+
+function DemoHistoryPage(): JSX.Element {
   const [q, setQ] = useState('')
   const [kind, setKind] = useState<'all' | 'task' | 'chat'>('all')
   const [open, setOpen] = useState<string | null>('h1')
