@@ -210,6 +210,11 @@ class Orchestrator:
         except KeyError:
             return self.agents.executors()[0]
 
+    def _plannable_agents(self) -> list[AgentSpec]:
+        """Executors the planner may use: an agent that needs image generation only once it is set up."""
+        images_ready = self.tools.images is not None and self.tools.images.ready()
+        return [a for a in self.agents.executors() if images_ready or "image" not in a.tools]
+
     def _own_model(self, agent: AgentSpec) -> str:
         """The agent's assigned model, or the static fallback when it isn't installed."""
         return route_static(agent, self._installed()).model_id
@@ -392,7 +397,7 @@ class Orchestrator:
         switch_s, evicted, preloaded = await self._make_resident(wf, model_id)
         self._publish_route(wf, "plan", "Plan the work", planner, route, switch_s, evicted, preloaded)
         title, steps, stats = await make_plan(
-            self.manager.provider, model_id, wf.prompt, planner, self.agents.executors(),
+            self.manager.provider, model_id, wf.prompt, planner, self._plannable_agents(),
             "\n\n".join(x for x in (project_note(self._project(wf)), self.tools.system_note()) if x),
             self.config.max_plan_steps, [a["name"] for a in wf.attachments], seed=self.config.seed)
         self.last_used[model_id] = time.time()
@@ -506,7 +511,7 @@ class Orchestrator:
             raise _StepFailed(f"{step.short}: {e}") from e
         flush()
         missing: list[str] = []
-        if groups & {"fs.write", "python"}:
+        if groups & {"fs.write", "python", "image"}:
             missing = self._missing_deliverables(step.instructions)
             if step in wf.sinks():  # the last step also owes the files named in the user's own request
                 missing += [f for f in self._missing_deliverables(wf.prompt) if f not in missing]
@@ -516,7 +521,7 @@ class Orchestrator:
             messages.append({"role": "assistant", "content": result.content})
             messages.append({"role": "user", "content": (
                 f"Your step asked for {', '.join(missing)}, which doesn't exist yet. Create it now (write_file for text, "
-                "run_python for charts or data files) using the real results above, then confirm in one line.")})
+                "run_python for charts or data files, generate_image for pictures) using the real results above, then confirm in one line.")})
             try:
                 extra = await run_agent_loop(self.manager.provider, model_id, messages, params, self.tools, context=context,
                                              on_text=lambda _t, _r: None, on_tool=on_tool, max_rounds=3)
