@@ -63,6 +63,13 @@ class DownloadManager:
         self._tasks[key] = asyncio.get_running_loop().create_task(self._run(st, url), name=f"download-{key}")
         return st
 
+    async def wait(self, key: str) -> DownloadStatus:
+        """Wait for a download started with start(); cancelling the caller cancels the download."""
+        task = self._tasks.get(key)
+        if task is not None:
+            await task
+        return self.status[key]
+
     async def cancel(self, key: str) -> None:
         task = self._tasks.get(key)
         if task and not task.done():

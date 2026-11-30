@@ -204,8 +204,8 @@ class ExperimentService:
         eng = self.engine
         if self.active:
             raise ExperimentBusy("An experiment is already running")
-        if eng.chat.active is not None or eng.orchestrator.active is not None:
-            raise ExperimentBusy("A chat reply or agent task is using the GPU. Wait for it to finish or stop it first.")
+        if eng.chat.active is not None or eng.orchestrator.active is not None or eng.images.active is not None:
+            raise ExperimentBusy("A chat reply, agent task or image is using the GPU. Wait for it to finish or stop it first.")
         if power_state()["on_battery"] and not allow_battery:
             raise ExperimentBusy("This laptop is on battery: the GPU is power-limited, so model loads are several times slower "
                                  "and latencies wouldn't be comparable. Plug in, or allow running on battery.")

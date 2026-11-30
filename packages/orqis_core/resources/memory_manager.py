@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections.abc import Awaitable, Callable
 
 from orqis_core.config import HardwareConfig
 from orqis_core.inference.base_provider import ChatParams, InferenceProvider, LoadOptions, ProviderError
@@ -34,6 +35,10 @@ class ModelManager:
         self.hardware = hardware
         self.profiles = profiles
         self._locks: dict[str, asyncio.Lock] = {}
+        # Other GPU users (the image worker): their VRAM counts against the budget, and they are asked to
+        # free it before a language model loads.
+        self.external_vram_gb: Callable[[], float] = lambda: 0.0
+        self.before_load: Callable[[str], Awaitable[None]] | None = None
         self.last_load_s: dict[str, float] = {}
         self.last_warmup_s: dict[str, float] = {}
 
@@ -70,7 +75,7 @@ class ModelManager:
         return [r.id for r in self.registry.list() if r.state in ("loaded", "loading")]
 
     def vram_committed(self, exclude: str | None = None) -> float:
-        return sum(self.vram_needed(self.registry.get(m))[0] for m in self.loaded_ids() if m != exclude)
+        return sum(self.vram_needed(self.registry.get(m))[0] for m in self.loaded_ids() if m != exclude) + self.external_vram_gb()
 
     async def reconcile(self) -> list[str]:
         """Sync our view with what the runtime really holds. Returns models it unloaded on its own."""
@@ -94,6 +99,8 @@ class ModelManager:
                 return 0.0
             if not rec.installed:
                 raise ProviderError(f"{rec.spec.name} isn't downloaded yet")
+            if self.before_load is not None:
+                await self.before_load(model_id)
             need, source = self.vram_needed(rec)
             committed = self.vram_committed(exclude=model_id)
             budget = self.hardware.vram_budget_gb
