@@ -51,6 +51,7 @@ How the pieces fit together is in [docs/architecture.md](docs/architecture.md). 
 | Benchmark runner | ✅ Done (milestone 7) |
 | Research Lab on real experiments | ✅ Done (milestone 8) |
 | Projects, live Settings | ✅ Done |
+| Local image generation | ✅ Done (SD-Turbo on ONNX Runtime + DirectML) |
 | Windows installer | ✅ Done: unsigned NSIS installer with its own Python ([docs/packaging.md](docs/packaging.md)) |
 
 ## Chat
@@ -105,6 +106,33 @@ Changes on the Settings page are saved in `.orqis/settings.json`, on top of `con
 - **Runtime options.** CPU threads, batch size and default GPU layers apply to the next model load. Flash attention applies after a restart when Ollama is the runtime.
 - **Elsewhere.** Routing, residency, preloading and approvals are on the Orchestration page; per-model context and GPU layers are on the Models page.
 - **Clear history.** Clear all conversation history deletes chats and tasks, but keeps projects.
+
+## Image generation
+
+Orqis can create pictures locally: on the **Images** page, in chat (with Tools on), and in agent tasks through the **Image Agent**.
+
+**Setup.** On the Images page, press **Set up image generation**. That one click:
+- installs the image runtime (ONNX Runtime with DirectML, about 100 MB) in `.orqis/image-venv`;
+- downloads SD-Turbo (4.8 GB) into `models/images/sd-turbo`.
+
+There's nothing to install by hand.
+
+**Why ONNX Runtime and not PyTorch.** Windows Smart App Control blocks PyTorch's unsigned DLLs (`torch.dll`). ONNX Runtime and DirectML are signed by Microsoft. DirectML works on any DirectX 12 GPU, so CUDA isn't needed.
+
+**Speed and memory**, measured on an RTX 5070 Laptop:
+- SD-Turbo makes a 512×512 image in **about 0.4 s** at 1 step, or about 0.9 s at 4 steps, after a one-time model load of about 7 s.
+- It uses up to about 7 GB of GPU memory while generating. Language models are unloaded first. When chat or an agent made the image, its model is loaded again afterwards.
+- After an image from the Images page, the image model stays loaded for 90 s so the next one is instant. Any language-model load frees it first.
+
+**Where images go:**
+- From the Images page: the active project's `images/` folder, or else `.orqis/scratch/images`.
+- From agents: the working folder (the project's folder in a project).
+
+An existing file is never replaced: `banner.png` becomes `banner-2.png`. Each PNG stores its prompt, seed and settings, so **Use again** on the Images page reproduces it.
+
+**Models** are listed in `configs/images.yaml`. Any Stable Diffusion-style ONNX export (text encoder, UNet, VAE decoder, CLIP tokenizer and Euler scheduler config) can be added there. SD-Turbo is under the Stability AI Community License: free for individuals and organisations under $1M in annual revenue.
+
+**Prompts.** The image model can't write legible text, so keep words out of prompts and add them afterwards.
 
 ## Benchmarks
 
