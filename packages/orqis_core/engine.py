@@ -15,6 +15,7 @@ from orqis_core.chat import ChatService
 from orqis_core.config import HardwareConfig, data_dir, load_hardware_config
 from orqis_core.events import EventBus
 from orqis_core.history.store import ConversationStore
+from orqis_core.images.service import ImageService
 from orqis_core.inference.base_provider import InferenceProvider
 from orqis_core.inference.llama_cpp_provider import LlamaCppProvider
 from orqis_core.inference.ollama_provider import OllamaProvider
@@ -48,7 +49,7 @@ class Engine:
     def __init__(self, *, bus: EventBus, hardware: HardwareConfig, models_config: ModelsConfig, monitor: ResourceMonitor,
                  registry: ModelRegistry, provider: InferenceProvider, profiles: ProfileStore,
                  catalog: list[CatalogEntry], directory: Path, history: ConversationStore, tools: ToolRunner,
-                 data: Path) -> None:
+                 data: Path, images: ImageService | None = None) -> None:
         self.bus = bus
         self.hardware = hardware
         self.models_config = models_config
@@ -72,9 +73,21 @@ class Engine:
                                          OrchestrationConfig.load(data / "orchestration.json"),
                                          RoutingStats(data / "routing_stats.json"))
         self.experiments = ExperimentService(self)
-        # One GPU: a chat reply, an agent task and an experiment can't run at the same time.
-        self.chat.gpu_busy_elsewhere = lambda: self.orchestrator.active is not None or self.experiments.active
-        self.orchestrator.gpu_busy_elsewhere = lambda: self.chat.active is not None or self.experiments.active
+        # Image generation runs in its own worker and shares the GPU: language models are unloaded for an image
+        # job, and a language-model load first frees the image model.
+        self.images = images or ImageService(data, directory, bus, self.manager)
+        self.manager.before_load = self.images.before_llm_load
+        self.manager.external_vram_gb = self.images.resident_vram_gb
+        self.tools.images = self.images
+        # One GPU: a chat reply, an agent task, an image from the Images page and an experiment can't run at the same
+        # time. (Images an agent or chat asks for run inside that agent's turn.)
+        def page_image() -> bool:
+            return self.images.active is not None and self.images.active.get("owner") == "page"
+
+        self.chat.gpu_busy_elsewhere = lambda: self.orchestrator.active is not None or self.experiments.active or page_image()
+        self.orchestrator.gpu_busy_elsewhere = lambda: self.chat.active is not None or self.experiments.active or page_image()
+        self.images.gpu_busy_elsewhere = lambda: (self.chat.active is not None or self.orchestrator.active is not None
+                                                  or self.experiments.active)
         self.runtime_version: str | None = None
 
     @classmethod
@@ -135,6 +148,7 @@ class Engine:
 
     async def stop(self) -> None:
         await self.experiments.shutdown()
+        await self.images.shutdown()
         await self.orchestrator.shutdown()
         await self.chat.shutdown()
         await self.downloads.shutdown()

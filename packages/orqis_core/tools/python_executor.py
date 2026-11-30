@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
+import re
 import subprocess
 import sys
 import time
@@ -24,10 +25,17 @@ from orqis_core.tools.filesystem import SKIP_DIRS, ToolError, WorkspaceGuard
 
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
-IMPORT_NAMES = {"pillow": "PIL", "scikit-learn": "sklearn", "matplotlib": "matplotlib.pyplot", "pyyaml": "yaml"}
+IMPORT_NAMES = {"pillow": "PIL", "scikit-learn": "sklearn", "matplotlib": "matplotlib.pyplot", "pyyaml": "yaml",
+                "onnxruntime-directml": "onnxruntime", "huggingface-hub": "huggingface_hub"}
 BLOCKED_MARKER = "Application Control policy has blocked"
 BLOCKED_HINT = ("Windows Smart App Control blocked one of this package's compiled modules. Try an older, more widely "
                 "used version of the package, or turn Smart App Control off.")
+
+
+def import_name(requirement: str) -> str:
+    """Module to test-import for a pip requirement: 'numpy==2.5.5' -> numpy, 'pillow' -> PIL."""
+    name = re.split(r"[\s<>=!~;\[]", requirement.strip(), maxsplit=1)[0]
+    return IMPORT_NAMES.get(name.lower(), name.replace("-", "_"))
 
 
 def _scan(base: Path, limit: int = 5000) -> dict[str, float]:
@@ -93,7 +101,7 @@ class PythonSandbox:
         # Installing isn't enough on Windows: Smart App Control may refuse to load compiled modules.
         failed = []
         for pkg in packages:
-            module = IMPORT_NAMES.get(pkg.split("=")[0].split("<")[0].strip().lower(), pkg)
+            module = import_name(pkg)
             check = subprocess.run([str(self.python), "-I", "-c", f"import {module}"], capture_output=True, text=True,
                                    env=self.env(), timeout=120, check=False, creationflags=_NO_WINDOW)
             if check.returncode != 0:

@@ -18,7 +18,7 @@ import uuid
 from collections import deque
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from orqis_core.config import load_yaml
 from orqis_core.events import EventBus
@@ -27,6 +27,9 @@ from orqis_core.tools.filesystem import Root, ToolError, WorkspaceGuard
 from orqis_core.tools.python_executor import PythonSandbox
 from orqis_core.tools.shell import run_command
 from orqis_core.tools.tables import inspect_table
+
+if TYPE_CHECKING:
+    from orqis_core.images.service import ImageService
 
 log = logging.getLogger(__name__)
 
@@ -50,6 +53,8 @@ GROUPS: list[ToolGroup] = [
     ToolGroup("python", "Python", "Run Python in a separate virtual environment for analysis, charts and reports.", sandboxed=True),
     ToolGroup("shell", "Terminal commands", "Run allowlisted commands in a connected folder.", destructive=True),
     ToolGroup("spreadsheet", "Spreadsheets", "Summarise CSV/TSV files: columns, types and statistics."),
+    ToolGroup("image", "Generate images", "Create pictures from a text description with a local image model. "
+                                          "New files only: an existing file is never replaced."),
 ]
 GROUP_BY_ID = {g.id: g for g in GROUPS}
 
@@ -93,6 +98,17 @@ SPECS: list[ToolSpec] = [
              _obj({"code": _S}, ["code"])),
     ToolSpec("run_command", "shell", "Run one allowlisted terminal command (no pipes or chaining).",
              _obj({"command": _S}, ["command"])),
+    ToolSpec("generate_image", "image",
+             "Generate a picture from a text description with the local image model and save it as a PNG. Describe the "
+             "subject, style, lighting and composition in English, e.g. 'a red fox logo, flat vector, orange on white'. "
+             "If the file name is taken, a free name like banner-2.png is used; the result says which.",
+             _obj({"prompt": {**_S, "description": "What the image should show"},
+                   "file": {**_S, "description": "PNG path relative to the working folder, e.g. 'images/banner.png'"},
+                   "width": {**_I, "description": "Pixels, multiple of 64 (default 512)"},
+                   "height": {**_I, "description": "Pixels, multiple of 64 (default 512)"},
+                   "steps": {**_I, "description": "1-4, default 1"},
+                   "seed": {**_I, "description": "Same seed + prompt gives the same image"},
+                   "negative_prompt": _S}, ["prompt"])),
     ToolSpec("inspect_table", "spreadsheet", "Summarise a CSV/TSV file: row count, columns, types, min/max/mean and sample rows.",
              _obj({"path": _S, "sample_rows": _I}, ["path"])),
 ]
@@ -232,6 +248,8 @@ def describe_call(name: str, args: dict[str, Any]) -> tuple[str, str]:
             return f"Run: {args.get('command', '')}", "Runs in the workspace folder."
         case "read_file" | "list_directory" | "inspect_table":
             return f"{name.replace('_', ' ').capitalize()}: {path}", ""
+        case "generate_image":
+            return f"Generate image: {str(args.get('prompt', ''))[:80]}", str(args.get("prompt", ""))[:1000]
         case "search_files":
             return f"Search for {args.get('pattern', '*')}", f"in {path}" + (f" containing '{args['contains']}'" if args.get("contains") else "")
     return name, json.dumps(args)[:500]
@@ -251,6 +269,7 @@ class ToolRunner:
         self.activity: deque[ToolResult] = deque(maxlen=200)
         # A project's folder, while one of its chats or tasks runs: it becomes the default working folder.
         self.focus: str | None = None
+        self.images: ImageService | None = None  # set by the engine; generate_image is offered only when it's ready
 
     # ---- configuration -------------------------------------------------------------------
     def guard(self) -> WorkspaceGuard:
@@ -281,7 +300,8 @@ class ToolRunner:
     def schemas(self, groups: set[str] | None = None) -> list[dict[str, Any]]:
         """Tools offered to the model: everything not denied or disabled (optionally only some groups)."""
         return [s.schema() for s in SPECS
-                if self.effective_permission(s.group) != "deny" and (groups is None or s.group in groups)]
+                if self.effective_permission(s.group) != "deny" and (groups is None or s.group in groups)
+                and (s.group != "image" or (self.images is not None and self.images.ready()))]
 
     def system_note(self) -> str:
         g = self.guard()
@@ -314,6 +334,8 @@ class ToolRunner:
             files_abs: list[str] = []
             if status == "ok" and spec and spec.group == "python":
                 files, files_abs = list(out.get("files_changed") or []), list(out.get("files_changed_abs") or [])
+            elif status == "ok" and spec and spec.group == "image" and out.get("path"):
+                files, files_abs = [out["file"]], [out["path"]]
             elif status == "ok" and spec and spec.group == "fs.write" and out.get("file"):
                 files = [out["file"]]
                 with contextlib.suppress(ToolError):
@@ -389,10 +411,37 @@ class ToolRunner:
             return await asyncio.to_thread(sync[name])
         if name == "run_python":
             return await self.sandbox.run(g, str(args.get("code", "")), lim.python_timeout_s, lim.max_output_chars)
+        if name == "generate_image":
+            return await self._generate_image(g, args)
         if name == "run_command":
             return await run_command(g, self.sandbox, str(args.get("command", "")), self.settings.shell_allowlist,
                                      lim.shell_timeout_s, lim.max_output_chars)
         raise ToolError(f"Unknown tool '{name}'")
+
+    async def _generate_image(self, g: WorkspaceGuard, args: dict[str, Any]) -> dict[str, Any]:
+        from orqis_core.images.service import ImageError, ImageRequest, slugify, unique_path
+
+        if self.images is None or not self.images.ready():
+            raise ToolError("Image generation isn't set up. The user can set it up on the Images page.")
+        prompt = str(args.get("prompt") or "").strip()
+        if not prompt:
+            raise ToolError("prompt is required")
+        target = str(args.get("file") or "").strip() or f"images/{slugify(prompt)}.png"
+        if not target.lower().endswith(".png"):
+            target = target.rsplit(".", 1)[0] + ".png" if "." in Path(target).name else target + ".png"
+        wanted = g.resolve(target, write=True)
+        path = unique_path(wanted)
+        req = ImageRequest(prompt=prompt, negative_prompt=str(args.get("negative_prompt") or ""),
+                           width=_int_or_none(args.get("width")), height=_int_or_none(args.get("height")),
+                           steps=_int_or_none(args.get("steps")), seed=_int_or_none(args.get("seed")))
+        try:
+            [img] = await self.images.generate(req, [path], owner="tool", extra={"folder": str(g.default_root.path)})
+        except (ImageError, ValueError) as e:
+            raise ToolError(str(e)) from e
+        note = f" ({g.display(wanted)} already existed, so a new name was used)" if path != wanted else ""
+        return {"file": g.display(path), "path": str(path), "width": img["width"], "height": img["height"],
+                "seed": img["seed"], "model": img["model_name"], "seconds": img.get("generate_s"),
+                "message": f"Saved {g.display(path)}{note}."}
 
     def activity_view(self, r: ToolResult) -> dict[str, Any]:
         title, _ = describe_call(r.name, r.args)
@@ -407,3 +456,10 @@ class ToolRunner:
         return {"id": r.id, "name": r.name, "group": r.group, "title": title, "status": r.status, "error": r.error,
                 "preview": preview, "duration_ms": r.duration_ms, "snapshot": r.snapshot, "files": r.files, "files_abs": r.files_abs,
                 "approval": r.approval, "started_at": r.started_at}
+
+
+def _int_or_none(v: Any) -> int | None:
+    try:
+        return int(v) if v is not None and str(v).strip() != "" else None
+    except (TypeError, ValueError):
+        return None

@@ -1,0 +1,33 @@
+# Local image generation (Images page and the generate_image tool).
+#
+# Runs on ONNX Runtime with DirectML: Microsoft-signed binaries, so Windows Smart App Control
+# allows them (it blocks PyTorch's unsigned DLLs). Any DirectX 12 GPU works; no CUDA needed.
+# The packages go into their own environment (.orqis/image-venv) when you click "Set up" in the app.
+runtime_packages:
+  - onnxruntime-directml==1.24.4
+  - numpy==2.5.5
+  - pillow==13.0.0
+  - tokenizers==0.23.3
+
+output_folder: images        # inside the project folder (or Orqis's scratch folder) for images made on the Images page
+idle_release_s: 90           # free the GPU this long after the last image if nothing else needs it
+
+# Stable Diffusion-style models exported to ONNX (text_encoder, unet, vae_decoder, tokenizer, scheduler).
+# Files are downloaded from Hugging Face at a fixed revision into models/images/<id>/.
+models:
+  - id: sd-turbo
+    name: SD-Turbo
+    publisher: Stability AI
+    description: Fast 512×512 images in a single step. Best for quick drafts, icons and illustrations.
+    repo: Heliosoph/sd-turbo-onnx          # ONNX export of stabilityai/sd-turbo (fp32)
+    revision: af9b98d8953bf466253d7c6f4d3b1ab776bffcd9
+    include: [model_index.json, scheduler/, tokenizer/, text_encoder/, unet/, vae_decoder/]
+    size_gb: 4.8
+    vram_gb: 7.0                            # measured peak on an RTX 5070 Laptop (DirectML)
+    width: 512
+    height: 512
+    steps: 1                                # 1 is best; up to 4 adds detail
+    max_steps: 4
+    guidance: 0.0                           # turbo models ignore guidance and negative prompts
+    license: Stability AI Community License (free for individuals and organisations under $1M annual revenue)
+    license_url: https://huggingface.co/stabilityai/sd-turbo/blob/main/LICENSE.md

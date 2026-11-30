@@ -8,6 +8,7 @@ permissions:          # allow | ask | deny
   python: allow
   shell: ask
   spreadsheet: allow
+  image: allow        # creates new PNG files only; never replaces an existing file
 
 limits:
   python_timeout_s: 120

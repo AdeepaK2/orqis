@@ -10,6 +10,7 @@ export type PageId =
   | 'history'
   | 'settings'
   | 'research'
+  | 'images'
   | 'automations'
   | 'integrations'
 

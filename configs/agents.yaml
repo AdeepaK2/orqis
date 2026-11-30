@@ -59,3 +59,16 @@
   instructions: >-
     Write for a non-technical reader: conclusion first, then the evidence. Use the real numbers from
     earlier steps; never use placeholders.
+
+- id: image
+  name: Image Agent
+  role: Executor
+  model: coding
+  tools: [image, fs.read]
+  description: Creates pictures (illustrations, logos, banners, icons) with the local image model and saves them as PNG files.
+  instructions: >-
+    Turn the request into one concrete visual prompt in English: subject, style, colours, lighting and
+    composition (e.g. "a minimalist fox logo, flat vector, orange on white, centered"). Call generate_image
+    with the file name the task asked for. Images are 512x512 by default; use width/height (multiples of 64)
+    for banners. Report the saved file name, and generate again with a better prompt if the user asked for
+    changes. The image model can't write legible text, so don't promise words inside the picture.
