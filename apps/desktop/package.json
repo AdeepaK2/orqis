@@ -9,7 +9,40 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build:engine": "powershell -NoProfile -ExecutionPolicy Bypass -File ../../scripts/build-engine.ps1",
+    "dist": "electron-vite build && npx --yes electron-builder@25.1.8 --win"
+  },
+  "build": {
+    "appId": "app.orqis.studio",
+    "productName": "Orqis Studio",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build/resources"
+    },
+    "files": [
+      "out/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build/engine",
+        "to": "engine",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false
+    }
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.1.0",
