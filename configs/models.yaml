@@ -1,0 +1,42 @@
+# Local models and the inference runtime.
+# `id` is the role name agents and routing refer to; `file` lives in models/.
+
+runtime:
+  # Windows Smart App Control blocks the unsigned llama.cpp release DLLs on this machine,
+  # so Orqis drives llama.cpp through Ollama (signed binaries). Switch to llama_cpp where
+  # llama-server can run: it gives one process per model and slightly lower overhead.
+  provider: ollama                         # ollama | llama_cpp
+  ollama_binary: null                      # null = find ollama on PATH
+  ollama_port: 11500                       # Orqis's own Ollama server (your normal one stays on 11434)
+  llama_server: runtime/llama.cpp/llama-server.exe
+  build: b12844                            # recorded with every profile and experiment
+  host: 127.0.0.1
+  base_port: 8801                          # one llama-server per resident model: 8801, 8802, ...
+  gpu_layers: 99                           # 99 = offload every layer to the GPU
+  flash_attn: true
+  threads: 8
+  batch_size: 512
+  startup_timeout_s: 180
+  vram_overhead_gb: 0.35                   # CUDA context + runtime per process, used before a model is profiled
+
+models:
+  - id: small
+    name: Qwen3 1.7B
+    file: Qwen3-1.7B-Q8_0.gguf
+    source: { repo: Qwen/Qwen3-1.7B-GGUF, file: Qwen3-1.7B-Q8_0.gguf }
+    ctx: 8192
+    caps: [fast, extraction, summaries]
+
+  - id: coding
+    name: Qwen3 4B
+    file: Qwen3-4B-Q4_K_M.gguf
+    source: { repo: Qwen/Qwen3-4B-GGUF, file: Qwen3-4B-Q4_K_M.gguf }
+    ctx: 16384
+    caps: [code, tool-use, charts]
+
+  - id: reasoning
+    name: Qwen3 8B
+    file: Qwen3-8B-Q4_K_M.gguf
+    source: { repo: Qwen/Qwen3-8B-GGUF, file: Qwen3-8B-Q4_K_M.gguf }
+    ctx: 16384
+    caps: [reasoning, analysis, review]
