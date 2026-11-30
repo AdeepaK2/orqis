@@ -4,9 +4,16 @@ import { Badge, Button, Card, Empty, Field, Modal, Page, PageHeader, Tabs, input
 import type { FileNode, Project } from '@/data/types'
 import { cn } from '@/lib/util'
 import { useApp } from '@/store/app'
+import { useConnection } from '@/store/connection'
 import { useRun } from '@/store/run'
+import { LiveProjectsPage } from './LiveProjects'
 
 export function ProjectsPage(): JSX.Element {
+  const live = useConnection((s) => s.status === 'live')
+  return live ? <LiveProjectsPage /> : <DemoProjectsPage />
+}
+
+function DemoProjectsPage(): JSX.Element {
   const projects = useApp((s) => s.projects)
   const activeId = useApp((s) => s.activeProjectId)
   const setActive = useApp((s) => s.setActiveProject)

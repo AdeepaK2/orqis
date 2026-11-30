@@ -7,6 +7,8 @@ import { CATALOG, MODELS } from '@/data/mock'
 import type { Model } from '@/data/types'
 import { cn } from '@/lib/util'
 import { useApp } from '@/store/app'
+import { useConnection } from '@/store/connection'
+import { LiveModelsPage } from './LiveModels'
 import { useRun } from '@/store/run'
 import { RESIDENCY } from '@/workspace/LivePanel'
 
@@ -39,6 +41,12 @@ const useDownloads = create<DownloadState>((set, get) => ({
 }))
 
 export function ModelsPage(): JSX.Element {
+  const live = useConnection((s) => s.status === 'live')
+  return live ? <LiveModelsPage /> : <DemoModelsPage />
+}
+
+/** Demo mode: simulated models, downloads and profiles. */
+function DemoModelsPage(): JSX.Element {
   const [tab, setTab] = useState<'installed' | 'discover' | 'storage'>('installed')
   const importFile = useDownloads((s) => s.importFile)
   const toast = useApp((s) => s.toast)

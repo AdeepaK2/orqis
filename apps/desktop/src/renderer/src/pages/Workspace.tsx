@@ -4,7 +4,7 @@ import remarkGfm from 'remark-gfm'
 import { Clock, Layers, MessageSquare, MonitorCheck, Paperclip, Pencil, Play, RotateCcw, Route, Share, Square, User } from 'lucide-react'
 import { Logo } from '@/components/Sidebar'
 import { Badge, Button } from '@/components/ui'
-import { modelLabel } from '@/data/mock'
+import { useModelLabel } from '@/lib/modelName'
 import type { Message } from '@/data/types'
 import { downloadText, fmtDuration } from '@/lib/util'
 import { useApp } from '@/store/app'
@@ -13,19 +13,25 @@ import { ArtifactsCard } from '@/workspace/Artifacts'
 import { Composer } from '@/workspace/Composer'
 import { ExecutionPlan } from '@/workspace/ExecutionPlan'
 import { LiveExecution, ModelResidency, SystemResources } from '@/workspace/LivePanel'
+import { ChatInfoPanel, LiveChatHeader, LiveChatThread } from '@/workspace/LiveChat'
+import { useConnection } from '@/store/connection'
+import { startRun } from '@/store/liveRuns'
+import { useTools } from '@/store/tools'
 
 export function WorkspacePage(): JSX.Element {
+  const live = useConnection((s) => s.status === 'live')
+  const mode = useRun((s) => s.mode)
+  // Live chat has its own thread; agent runs (live or demo) render through the run store.
+  const liveChat = live && mode === 'chat'
   return (
     <div className="flex h-full gap-4 pb-4 pr-4">
       <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
-        <Header />
-        <Thread />
+        {liveChat ? <LiveChatHeader /> : <Header />}
+        {liveChat ? <LiveChatThread /> : <Thread />}
         <Composer />
       </section>
       <aside className="flex w-[330px] shrink-0 flex-col gap-4 overflow-y-auto xl:w-[400px] 2xl:w-[450px]">
-        <div className="flex min-h-[280px] flex-1 flex-col">
-          <LiveExecution />
-        </div>
+        <div className="flex min-h-[280px] flex-1 flex-col">{liveChat ? <ChatInfoPanel /> : <LiveExecution />}</div>
         <ModelResidency />
         <SystemResources />
       </aside>
@@ -57,7 +63,15 @@ function Header(): JSX.Element {
   }
 
   const status = run?.status
-  const busy = status === 'running' || status === 'awaiting'
+  const busy = status === 'running' || status === 'awaiting' || status === 'planning'
+  // Live runs: run time comes from the engine's timestamps; tick every second while it runs.
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    if (!run?.live || !busy) return
+    const id = setInterval(() => setTick((n) => n + 1), 1000)
+    return () => clearInterval(id)
+  }, [run?.live, busy])
+  const elapsed = run?.live && run.createdTs ? (run.finishedTs ?? Date.now() / 1000) - run.createdTs : run?.elapsed ?? 0
 
   return (
     <div className="border-b border-line px-5 pb-4 pt-4 xl:px-6 xl:pt-5">
@@ -89,8 +103,8 @@ function Header(): JSX.Element {
           <Button variant="secondary" size="lg" iconOnly aria-label="Export conversation" title="Export conversation" onClick={exportChat}>
             <Share className="h-[18px] w-[18px]" />
           </Button>
-          <Button variant="primary" size="lg" icon={status === 'stopped' ? RotateCcw : Play} disabled={busy} onClick={start}>
-            {status === 'stopped' ? 'Retry' : status === 'done' ? 'Run again' : 'Run'}
+          <Button variant="primary" size="lg" icon={status === 'stopped' || status === 'failed' ? RotateCcw : Play} disabled={busy} onClick={start}>
+            {status === 'stopped' || status === 'failed' ? 'Retry' : status === 'done' ? 'Run again' : 'Run'}
           </Button>
           <Button variant="secondary" size="lg" icon={Square} disabled={!busy} onClick={stop}>
             Stop
@@ -105,7 +119,7 @@ function Header(): JSX.Element {
               Local (Offline)
             </Badge>
             <Badge tone="outline" icon={Clock} className="tabular py-1">
-              Run Time: {fmtDuration(run?.elapsed ?? 0)}
+              Run Time: {fmtDuration(elapsed)}
             </Badge>
       </div>
     </div>
@@ -146,6 +160,7 @@ function Thread(): JSX.Element {
 
   return (
     <div ref={scroller} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 xl:px-6">
+      {messages.length === 0 && <EmptyTasks />}
       {messages.map((m) => (m.role === 'user' ? <UserMessage key={m.id} m={m} /> : <AssistantMessage key={m.id} m={m} />))}
     </div>
   )
@@ -178,6 +193,7 @@ function UserMessage({ m }: { m: Message }): JSX.Element {
 }
 
 function AssistantMessage({ m }: { m: Message }): JSX.Element {
+  const modelLabel = useModelLabel()
   const run = useRun((s) => (m.runId ? s.runs[m.runId] : undefined))
   const streaming = m.target !== undefined
   const pendingArtifacts = run ? run.steps.filter((s) => s.produces && s.status !== 'done').length : 0
@@ -205,6 +221,47 @@ function AssistantMessage({ m }: { m: Message }): JSX.Element {
             {(run.artifacts.length > 0 || pendingArtifacts > 0) && <ArtifactsCard artifacts={run.artifacts} pending={pendingArtifacts} />}
           </>
         )}
+      </div>
+    </div>
+  )
+}
+
+const TASK_SUGGESTIONS = [
+  'Analyse sales.csv: find the fastest-growing regions, chart monthly revenue per region as trend.png and write a short report to report.md',
+  'Read the files in my workspace and write a one-page overview of what they contain to overview.md',
+  'Check data.csv for missing values and duplicates, and save a cleaned copy as data_clean.csv'
+]
+
+/** Empty autonomous view (live engine): explain what agents do and offer example tasks. */
+function EmptyTasks(): JSX.Element {
+  const roots = useTools((s) => s.info?.roots ?? [])
+  const setPage = useApp((s) => s.setPage)
+  const connected = roots.filter((r) => !r.builtin)
+  return (
+    <div className="flex flex-col items-center px-6 py-10 text-center">
+      <Logo className="h-11 w-11" />
+      <h2 className="mt-3 text-[19px] font-semibold tracking-[-0.015em]">Give the agents a task</h2>
+      <p className="mt-1 max-w-[460px] text-[13px] text-muted">
+        A planner splits it into steps, specialised agents do each one with tools, and you approve anything that writes files.
+      </p>
+      <p className="mt-2 text-[12.5px] text-muted">
+        {connected.length ? (
+          <>Working folder: <span className="font-medium text-ink">{connected[0].label}</span></>
+        ) : (
+          <>
+            No folder connected yet: agents will use Orqis scratch.{' '}
+            <button className="font-medium text-brand-ink hover:underline" onClick={() => setPage('tools')}>
+              Connect a folder
+            </button>
+          </>
+        )}
+      </p>
+      <div className="mt-5 flex max-w-[600px] flex-col gap-2">
+        {TASK_SUGGESTIONS.map((t) => (
+          <button key={t} onClick={() => void startRun(t)} className="rounded-xl border border-line px-4 py-2.5 text-left text-[13px] hover:border-brand/40 hover:bg-brand-soft/40">
+            {t}
+          </button>
+        ))}
       </div>
     </div>
   )
