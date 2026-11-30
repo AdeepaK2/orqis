@@ -6,6 +6,10 @@ __pycache__/
 venv/
 .env
 .pytest_cache/
+.ruff_cache/
+
+# Orqis local data (db, profiles, snapshots, sandbox venv)
+.orqis/
 
 # Node / Electron
 node_modules/
@@ -27,3 +31,7 @@ experiments/results/*
 Thumbs.db
 .vscode/
 .idea/
+
+# Installer build (scripts/build-engine.ps1, npm run dist)
+apps/desktop/build/engine/
+apps/desktop/build/.cache/

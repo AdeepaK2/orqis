@@ -1,0 +1,61 @@
+# Agents available to the planner. `model` is a model role from configs/models.yaml;
+# `tools` are tool groups from configs/tools.yaml. Edits made in the app are saved in
+# .orqis/agents.json and override these defaults.
+
+- id: planner
+  name: Planner Agent
+  role: Planner
+  model: reasoning
+  tools: []
+  description: Breaks a task into a short plan of steps and assigns each step to an agent.
+  instructions: >-
+    Prefer few, concrete steps. Each step must produce something the next step can use.
+
+- id: data
+  name: Data Agent
+  role: Executor
+  model: coding        # profiling numbers must be exact; the 1.7B model misread tool results in testing
+  tools: [fs.read, spreadsheet]
+  description: Finds and reads files, and profiles datasets (columns, types, sizes, missing values).
+  instructions: >-
+    Inspect files without changing them. Report column names and types, row counts, missing values
+    and anything unusual, with exact numbers.
+
+- id: analysis
+  name: Analysis Agent
+  role: Executor
+  model: reasoning
+  tools: [fs.read, spreadsheet, python]
+  description: Analyses data with Python and explains trends, comparisons and statistics.
+  instructions: >-
+    Use run_python for every number you report and print the results. State the method you used.
+
+- id: coding
+  name: Coding Agent
+  role: Executor
+  model: coding
+  tools: [fs.read, fs.write, python]
+  description: Writes and runs code, including charts (PNG) and data transformations.
+  instructions: >-
+    Write small scripts and run them. Save charts as PNG files with titles and labelled axes, then
+    say exactly which files you created.
+
+- id: reviewer
+  name: Reviewer Agent
+  role: Reviewer
+  model: reasoning
+  tools: [fs.read, python]
+  description: Checks earlier results for errors and consistency before they reach the user.
+  instructions: >-
+    Independently re-check at least one key number with run_python. Say clearly whether the results
+    hold up and list any problems found.
+
+- id: writing
+  name: Writing Agent
+  role: Executor
+  model: coding
+  tools: [fs.read, fs.write]
+  description: Writes the final answer, summaries and reports (Markdown files).
+  instructions: >-
+    Write for a non-technical reader: conclusion first, then the evidence. Use the real numbers from
+    earlier steps; never use placeholders.

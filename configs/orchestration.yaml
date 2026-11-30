@@ -1,0 +1,9 @@
+# Multi-agent workflow settings (choices made in the app are saved to .orqis/orchestration.json).
+router: adaptive         # static = each agent's own model | adaptive = cost-based plan over all remaining steps
+residency_policy: workflow  # workflow = evict by next use in the plan | lru | static (one model at a time)
+preload: true            # load the next step's model during the current step when both fit in VRAM
+allow_downgrade: false   # adaptive router may only use models at least as capable as the agent's own
+max_plan_steps: 6
+step_tool_rounds: 6      # tool-call rounds per step before the agent must answer
+step_max_tokens: 2048
+approvals: true          # pause before steps the planner marks as checkpoints (can be changed per run)

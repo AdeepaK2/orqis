@@ -1,0 +1,27 @@
+# Tool defaults. Your changes in the app (permissions, folders) are saved in .orqis/tools.json
+# and take precedence over the permission/enabled defaults here.
+
+permissions:          # allow | ask | deny
+  fs.read: allow
+  fs.write: ask
+  fs.delete: ask      # always asks, whatever you choose: deleting is never silent
+  python: allow
+  shell: ask
+  spreadsheet: allow
+
+limits:
+  python_timeout_s: 120
+  shell_timeout_s: 30
+  max_output_chars: 12000      # per tool result sent back to the model
+  max_read_bytes: 5000000
+  max_tool_steps: 8            # tool calls per reply before Orqis stops the loop
+  approval_timeout_s: 300
+
+# Packages installed in the Python sandbox (.orqis/sandbox-venv) when you click "Set up".
+# pandas is pinned to 2.3.x: Windows Smart App Control blocks two compiled modules in the newer
+# pandas 3.x wheels (not yet trusted by reputation); 2.3.3 loads fine.
+sandbox_packages: [numpy, "pandas==2.3.3", matplotlib, openpyxl]
+
+# Terminal commands agents may run (first word of the command). Chaining and redirection
+# (& | ; > < ^ `) are always rejected.
+shell_allowlist: [dir, type, where, tree, findstr, echo, git, nvidia-smi, python, pip]

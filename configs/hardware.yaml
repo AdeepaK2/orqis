@@ -1,0 +1,7 @@
+# Hardware budgets and monitoring. Orqis never schedules models beyond these limits.
+gpu_index: 0            # NVIDIA device index used for inference (nvidia-smi order)
+vram_budget_gb: 7.5     # VRAM Orqis may fill with models. Capped at runtime to what CUDA can really use
+                        # (on Windows: card size minus ~1.6 GB for the display driver and runtime reserve)
+ram_budget_gb: 32       # usable system RAM budget
+sample_interval_s: 1.0  # resource monitor sampling period
+history_len: 90         # samples kept for the live charts
