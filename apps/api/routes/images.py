@@ -1,0 +1,161 @@
+"""Local image generation: runtime setup, model downloads, generating and the gallery."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Request
+from orqis_core.engine import Engine
+from orqis_core.images.service import ImageBusy, ImageError, ImageRequest, slugify, unique_path
+from orqis_core.tools.filesystem import ToolError
+from pydantic import BaseModel, Field
+
+router = APIRouter(prefix="/api/images", tags=["images"])
+log = logging.getLogger(__name__)
+
+
+def engine(request: Request) -> Engine:
+    return request.app.state.engine
+
+
+@router.get("")
+def status(request: Request) -> dict:
+    return engine(request).images.view()
+
+
+@router.post("/setup", status_code=202)
+async def setup(request: Request) -> dict:
+    """Install the image runtime (ONNX Runtime + DirectML) in .orqis/image-venv; progress arrives as images.setup events."""
+    eng = engine(request)
+    eng.images.start_setup()
+    return eng.images.view()
+
+
+def _spec_or_404(eng: Engine, model_id: str) -> None:
+    try:
+        eng.images.spec(model_id)
+    except KeyError as e:
+        raise HTTPException(404, f"Unknown image model '{model_id}'") from e
+
+
+@router.post("/models/{model_id}/download", status_code=202)
+async def download(model_id: str, request: Request) -> dict:
+    eng = engine(request)
+    _spec_or_404(eng, model_id)
+    eng.images.start_download(model_id)
+    return eng.images.view()
+
+
+@router.delete("/models/{model_id}/download")
+async def cancel_download(model_id: str, request: Request) -> dict:
+    eng = engine(request)
+    _spec_or_404(eng, model_id)
+    return {"cancelled": await eng.images.cancel_download(model_id)}
+
+
+@router.delete("/models/{model_id}")
+async def delete_model(model_id: str, request: Request) -> dict:
+    eng = engine(request)
+    _spec_or_404(eng, model_id)
+    try:
+        await eng.images.delete_model(model_id)
+    except ImageBusy as e:
+        raise HTTPException(409, str(e)) from e
+    return eng.images.view()
+
+
+class GenerateBody(BaseModel):
+    prompt: str = Field(min_length=1, max_length=1000)
+    model: str | None = None
+    negative_prompt: str = Field("", max_length=1000)
+    width: int | None = Field(None, ge=256, le=1024)
+    height: int | None = Field(None, ge=256, le=1024)
+    steps: int | None = Field(None, ge=1, le=50)
+    guidance: float | None = Field(None, ge=0, le=20)
+    seed: int | None = Field(None, ge=0, le=2**31 - 1)
+    count: int = Field(1, ge=1, le=4)
+    project_id: str | None = None
+
+
+def _output_dir(eng: Engine, project_id: str | None) -> tuple[Path, str | None]:
+    """The project's folder when it has one Orqis may write to, else Orqis's scratch folder."""
+    sub = eng.images.config.output_folder
+    if project_id:
+        project = eng.history.project(project_id)
+        if project is None:
+            raise HTTPException(404, "Project not found")
+        folder = project.get("folder")
+        if folder and Path(folder).is_dir():
+            try:
+                return eng.tools.guard().resolve(str(Path(folder) / sub), write=True), folder
+            except ToolError:
+                pass  # connected read-only: fall back to the scratch folder
+    return eng.tools.scratch / sub, None
+
+
+@router.post("/generate", status_code=202)
+async def generate(body: GenerateBody, request: Request) -> dict:
+    """Start generating; progress arrives as image.progress events, each picture as image.created, then image.done."""
+    eng = engine(request)
+    svc = eng.images
+    if not svc.runtime_ready():
+        raise HTTPException(409, "Image generation isn't set up yet")
+    if svc.gpu_busy_elsewhere():
+        raise HTTPException(409, "A chat reply, agent task or experiment is using the GPU. Wait for it to finish or stop it first.")
+    if svc.active:
+        raise HTTPException(409, "Another image is being generated")
+    req = ImageRequest(prompt=body.prompt, model=body.model, negative_prompt=body.negative_prompt, width=body.width,
+                       height=body.height, steps=body.steps, guidance=body.guidance, seed=body.seed)
+    try:
+        spec, params = svc.resolve_request(req)
+    except KeyError as e:
+        raise HTTPException(404, str(e).strip("'\"")) from e
+    except (ImageError, ValueError) as e:
+        raise HTTPException(400, str(e)) from e
+    req.model, req.seed = spec.id, params["seed"]
+    out_dir, folder = _output_dir(eng, body.project_id)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stem = slugify(params["prompt"])
+    outputs: list[Path] = []
+    for i in range(body.count):
+        p = unique_path(out_dir / f"{stem}-{params['seed'] + i}.png")
+        outputs.append(p)
+        p.touch()  # reserve the name; the worker replaces it atomically
+    extra: dict[str, Any] = {"project_id": body.project_id, "folder": folder}
+
+    async def run() -> None:
+        try:
+            await svc.generate(req, outputs, owner="page", extra=extra)
+        except ImageError as e:
+            log.info("Image generation stopped: %s", e)
+        finally:
+            for p in outputs:  # remove reserved names that never got an image
+                if p.is_file() and p.stat().st_size == 0:
+                    p.unlink(missing_ok=True)
+
+    request.app.state.background.add(task := asyncio.create_task(run()))
+    task.add_done_callback(request.app.state.background.discard)
+    return {"model": spec.id, "seed": params["seed"], "count": body.count, "outputs": [str(p) for p in outputs],
+            "steps": params["steps"], "width": params["width"], "height": params["height"]}
+
+
+@router.post("/cancel")
+async def cancel(request: Request) -> dict:
+    return {"cancelled": await engine(request).images.cancel()}
+
+
+@router.get("/gallery")
+def gallery(request: Request, project: str | None = None, limit: int = 200) -> dict:
+    eng = engine(request)
+    folder = None
+    if project:
+        p = eng.history.project(project)
+        if p is None:
+            raise HTTPException(404, "Project not found")
+        folder = p.get("folder")
+        if not folder:
+            return {"images": [e for e in eng.images.gallery(limit=limit) if e.get("project_id") == project]}
+    return {"images": eng.images.gallery(folder, limit=max(1, min(limit, 500)))}

@@ -16,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from orqis_core.engine import Engine
 
 from apps.api.lifecycle import hard_exit, parent_pid_from_env, watch_parent
-from apps.api.routes import chat, events, experiments, models, projects, runs, settings, system, tools
+from apps.api.routes import chat, events, experiments, images, models, projects, runs, settings, system, tools
 from apps.api.security import ALLOWED_ORIGINS, CLIENT_HEADER, RequireClientHeader
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -63,6 +63,7 @@ def create_app(engine_factory=None) -> FastAPI:
     app.include_router(tools.router)
     app.include_router(runs.router)
     app.include_router(experiments.router)
+    app.include_router(images.router)
     app.include_router(projects.router)
     app.include_router(settings.router)
     app.include_router(events.router)
