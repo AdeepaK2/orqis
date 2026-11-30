@@ -9,12 +9,17 @@ export const VRAM_OVERHEAD_GB = 0.4
 
 export interface RoutingDecision {
   id: string
+  runId?: string
   time: string
   step: string
   agent: string
   modelId: string
   reason: string
-  candidates: { modelId: string; score: number }[]
+  candidates: { modelId: string; score: number; estSec?: number; switches?: number; own?: boolean }[]
+  /** the agent's own model (adaptive routing may pick another) */
+  preferred?: string
+  preloaded?: boolean
+  router?: string
   switchSec?: number
   evicted?: { modelId: string; why: string }[]
 }
@@ -93,20 +98,20 @@ function chatReply(text: string): { modelId: string; reason: string; content: st
   if (/code|python|script|function|bug/.test(t))
     return {
       modelId: 'coding',
-      reason: 'Code request — routed to coding-model',
+      reason: 'Code request — routed to Qwen3 4B',
       content:
         "Here's a compact way to compute monthly revenue growth with pandas:\n\n```python\nimport pandas as pd\n\ndf = pd.read_csv(\"sales.csv\", parse_dates=[\"date\"])\nmonthly = df.resample(\"MS\", on=\"date\").revenue.sum()\ngrowth = monthly.pct_change().mul(100).round(1)\nprint(growth.tail())\n```\n\nSwitch to **Autonomous** mode if you want me to run it against your project files."
     }
   if (/why|explain|compare|reason|trend|analy/.test(t))
     return {
       modelId: 'reasoning',
-      reason: 'Needs multi-step reasoning — routed to reasoning-model',
+      reason: 'Needs multi-step reasoning — routed to Qwen3 8B',
       content:
         "Good question. A few points to weigh:\n\n1. **Seasonality** — autumn months are consistently stronger, so compare against the same months last year rather than the previous month.\n2. **Mix shift** — Online growth is partly cannibalising the South region's walk-in sales.\n3. **Outliers** — the £48k Q2 bulk order inflates June; excluding it lowers the YoY figure to +10.9%.\n\nWant me to turn this into a short brief?"
     }
   return {
     modelId: 'small',
-    reason: 'Short conversational reply — routed to small-model',
+    reason: 'Short conversational reply — routed to Qwen3 1.7B',
     content:
       "Sure. I can chat here, or switch to **Autonomous** mode and I'll plan the work, pick agents and models, and run it step by step on your machine. Everything stays local."
   }
@@ -134,21 +139,21 @@ function initialState(): Pick<RunState, 'messages' | 'runs' | 'activeRunId' | 'r
       { id: 'm1', role: 'user', content: run.prompt, time: '10:24 AM', attachments: ['sales.csv'] },
       { id: 'm2', role: 'assistant', content: "I'll break this down and run it with multiple agents.", time: '10:24 AM', runId: 'r1' }
     ],
-    residency: { small: 'loaded', coding: 'on-demand', reasoning: 'loaded' },
+    residency: { small: 'on-demand', coding: 'on-demand', reasoning: 'loaded' },
     lastUsed: { small: 10, reasoning: 20, coding: 0 },
     logs: [
       log('10:24:01', 'info', 'Planner', 'Decomposed request into 5 steps across 5 agents'),
-      log('10:24:01', 'route', 'Router', 'Read & Inspect Data → small-model (1.5B): low-complexity extraction'),
+      log('10:24:01', 'route', 'Router', 'Read & Inspect Data → Qwen3 1.7B: low-complexity extraction'),
       log('10:24:05', 'tool', 'Data Agent', TOOL_LOG.folder),
       log('10:24:09', 'ok', 'Data Agent', 'Read & Inspect Data completed in 8s'),
-      log('10:24:09', 'warn', 'Residency', 'Evicted coding-model (2.3 GB): not needed until step 3; small-model needed sooner'),
-      log('10:24:13', 'route', 'Router', 'Analyse Trends → reasoning-model (7B): multi-step reasoning, loaded in 4.3s')
+      log('10:24:09', 'warn', 'Residency', 'Evicted Qwen3 1.7B (2.6 GB): Qwen3 8B needs the room and Qwen3 1.7B is not used again'),
+      log('10:24:13', 'route', 'Router', 'Analyse Trends → Qwen3 8B: multi-step reasoning, loaded in 4.3s')
     ],
     decisions: [
       { id: 'd1', time: '10:24:01', step: 'Read & Inspect Data', agent: 'Data Agent', modelId: 'small', reason: ROUTE_REASON.small, candidates: candidatesFor('small') },
       {
         id: 'd2', time: '10:24:13', step: 'Analyse Trends', agent: 'Analysis Agent', modelId: 'reasoning', reason: ROUTE_REASON.reasoning, candidates: candidatesFor('reasoning'), switchSec: 4.3,
-        evicted: [{ modelId: 'coding', why: 'Not needed until step 3 — small-model is needed sooner' }]
+        evicted: [{ modelId: 'small', why: 'Not needed again in this workflow' }]
       }
     ]
   }
@@ -156,6 +161,9 @@ function initialState(): Pick<RunState, 'messages' | 'runs' | 'activeRunId' | 'r
 
 const vramUsed = (residency: Record<string, Residency>): number =>
   VRAM_OVERHEAD_GB + MODELS.filter((m) => residency[m.id] === 'loaded' || residency[m.id] === 'loading').reduce((s, m) => s + m.memGB, 0)
+
+// Live runs are handled in liveRuns.ts; loaded lazily because it imports this store.
+const live = (): Promise<typeof import('./liveRuns')> => import('./liveRuns')
 
 export const useRun = create<RunState>((set, get) => ({
   ...initialState(),
@@ -169,6 +177,11 @@ export const useRun = create<RunState>((set, get) => ({
     const s = get()
     const r = s.runs[s.activeRunId]
     if (!r) return
+    if (r.live) {
+      if (r.status === 'stopped' || r.status === 'failed') void live().then((m) => m.retryRun(r.id))
+      else if (r.status === 'done') void live().then((m) => m.startRun(r.prompt))
+      return
+    }
     if (r.status === 'stopped') return get().retry()
     if (r.status !== 'done') return
     const fresh: Run = {
@@ -185,6 +198,7 @@ export const useRun = create<RunState>((set, get) => ({
   stop: () => {
     const s = get()
     const r = s.runs[s.activeRunId]
+    if (r?.live) return void live().then((m) => m.stopRun(r.id))
     if (!r || r.status === 'done' || r.status === 'stopped') return
     const steps = r.steps.map((st) => (['running', 'loading', 'awaiting'].includes(st.status) ? { ...st, status: 'cancelled' as const } : st))
     set({ runs: { ...s.runs, [r.id]: { ...r, steps, status: 'stopped' } } })
@@ -194,6 +208,7 @@ export const useRun = create<RunState>((set, get) => ({
   retry: () => {
     const s = get()
     const r = s.runs[s.activeRunId]
+    if (r?.live) return void live().then((m) => m.retryRun(r.id))
     if (!r || r.status !== 'stopped') return
     const steps = r.steps.map((st) => (st.status === 'cancelled' ? { ...st, status: 'pending' as const, progress: 0, tokens: 0 } : st))
     set({ runs: { ...s.runs, [r.id]: { ...r, steps, status: 'running' } } })
@@ -203,6 +218,8 @@ export const useRun = create<RunState>((set, get) => ({
   approve: () => {
     const s = get()
     const r = s.runs[s.activeRunId]
+    const waiting = r?.steps.find((st) => st.status === 'awaiting')
+    if (r?.live) return void (waiting && live().then((m) => m.answerCheckpoint(r.id, waiting.id, true)))
     if (!r || r.status !== 'awaiting') return
     const steps = r.steps.map((st) => (st.status === 'awaiting' ? { ...st, status: 'pending' as const, approval: false } : st))
     set({ runs: { ...s.runs, [r.id]: { ...r, steps, status: 'running' } } })
@@ -210,6 +227,9 @@ export const useRun = create<RunState>((set, get) => ({
   },
 
   reject: () => {
+    const r = get().runs[get().activeRunId]
+    const waiting = r?.steps.find((st) => st.status === 'awaiting')
+    if (r?.live) return void (waiting && live().then((m) => m.answerCheckpoint(r.id, waiting.id, false)))
     pushLog('warn', 'You', 'Rejected checkpoint')
     get().stop()
   },
@@ -279,7 +299,7 @@ export const useRun = create<RunState>((set, get) => ({
 
     let runs = s.runs
     const r0 = s.runs[s.activeRunId]
-    if (r0 && r0.status === 'running') {
+    if (r0 && r0.status === 'running' && !r0.live) {
       const run: Run = { ...r0, steps: r0.steps.map((st) => ({ ...st })), artifacts: [...r0.artifacts] }
       run.elapsed += dt
       const agentName = (id: string): string => agentById(id, useApp.getState().agents)?.name ?? id

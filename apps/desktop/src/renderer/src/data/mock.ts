@@ -1,55 +1,14 @@
 import type { Agent, CatalogModel, HistoryItem, Model, Project, Step, Tool } from './types'
 
+// Demo-mode stand-ins for the three real Qwen3 roles, with numbers measured on an RTX 5070 Laptop GPU.
 export const MODELS: Model[] = [
-  {
-    id: 'small',
-    name: 'small-model',
-    params: '1.5B',
-    base: 'Qwen2.5 1.5B Instruct',
-    quant: 'Q4_K_M',
-    sizeGB: 1.1,
-    memGB: 1.6,
-    ctx: 8192,
-    caps: ['Fast', 'Extraction', 'Summaries'],
-    tokS: 96,
-    ttftMs: 120,
-    loadSec: 1.2
-  },
-  {
-    id: 'coding',
-    name: 'coding-model',
-    params: '3B',
-    base: 'Qwen2.5 Coder 3B Instruct',
-    quant: 'Q4_K_M',
-    sizeGB: 1.9,
-    memGB: 2.3,
-    ctx: 16384,
-    caps: ['Code', 'Tool use', 'Charts'],
-    tokS: 61,
-    ttftMs: 210,
-    loadSec: 2.1
-  },
-  {
-    id: 'reasoning',
-    name: 'reasoning-model',
-    params: '7B',
-    base: 'DeepSeek R1 Distill Qwen 7B',
-    quant: 'Q4_K_M',
-    sizeGB: 4.4,
-    memGB: 4.6,
-    ctx: 32768,
-    caps: ['Reasoning', 'Analysis', 'Review'],
-    tokS: 29,
-    ttftMs: 480,
-    loadSec: 4.3
-  }
+  { id: 'small', name: 'Qwen3 1.7B', params: '1.7B', base: 'Qwen3 1.7B', quant: 'Q8_0', sizeGB: 1.7, memGB: 2.6, ctx: 8192, caps: ['Fast', 'Extraction', 'Summaries'], tokS: 158, ttftMs: 63, loadSec: 2.1 },
+  { id: 'coding', name: 'Qwen3 4B', params: '4B', base: 'Qwen3 4B', quant: 'Q4_K_M', sizeGB: 2.3, memGB: 4.0, ctx: 16384, caps: ['Code', 'Tool use', 'Charts'], tokS: 108, ttftMs: 92, loadSec: 2.0 },
+  { id: 'reasoning', name: 'Qwen3 8B', params: '8B', base: 'Qwen3 8B', quant: 'Q4_K_M', sizeGB: 4.7, memGB: 6.0, ctx: 16384, caps: ['Reasoning', 'Analysis', 'Review'], tokS: 67, ttftMs: 101, loadSec: 3.5 }
 ]
 
 export const modelById = (id: string): Model => MODELS.find((m) => m.id === id) ?? MODELS[0]
-export const modelLabel = (id: string): string => {
-  const m = modelById(id)
-  return `${m.name} (${m.params})`
-}
+export const modelLabel = (id: string): string => modelById(id).name
 
 export const CATALOG: CatalogModel[] = [
   { id: 'llama32-3b', name: 'Llama 3.2 3B Instruct', publisher: 'Meta', params: '3B', quant: 'Q4_K_M', sizeGB: 2.0, ctx: 131072, caps: ['Chat', 'Summaries'], downloads: '1.2M' },
@@ -261,14 +220,14 @@ export const HISTORY: HistoryItem[] = [
     log: [
       { time: '10:24:02', level: 'info', msg: 'Planner produced 5 steps (2 models, 5 agents)' },
       { time: '10:24:10', level: 'ok', msg: 'Read & Inspect Data completed in 8s' },
-      { time: '10:24:11', level: 'route', msg: 'reasoning-model selected for trend analysis (needs multi-step reasoning)' },
+      { time: '10:24:11', level: 'route', msg: 'Qwen3 8B selected for trend analysis (needs multi-step reasoning)' },
       { time: '10:24:44', level: 'tool', msg: 'python: groupby(region, month) → 60 rows' },
       { time: '10:25:14', level: 'ok', msg: 'Report written to outputs/sales_report.pdf' }
     ]
   },
   {
     id: 'h2', title: 'Summarise Q3 board meeting notes', kind: 'chat', project: '—', date: 'Today, 09:02', duration: '18s', status: 'done', agents: ['Writing'], models: ['small'], steps: 1, tokens: 2210,
-    log: [{ time: '09:02:11', level: 'route', msg: 'small-model selected (short summarisation, low complexity)' }]
+    log: [{ time: '09:02:11', level: 'route', msg: 'Qwen3 1.7B selected (short summarisation, low complexity)' }]
   },
   {
     id: 'h3', title: 'Build reading matrix from 12 papers', kind: 'task', project: 'Thesis Literature Review', date: 'Yesterday, 16:40', duration: '6m 03s', status: 'done', agents: ['Planner', 'Data', 'Writing', 'Reviewer'], models: ['small', 'reasoning', 'coding'], steps: 7, tokens: 88120,
@@ -298,7 +257,7 @@ export const HISTORY: HistoryItem[] = [
   },
   {
     id: 'h7', title: 'Explain KV-cache offloading', kind: 'chat', project: 'Thesis Literature Review', date: '25 Nov, 09:48', duration: '41s', status: 'done', agents: ['Analysis'], models: ['reasoning'], steps: 1, tokens: 4820,
-    log: [{ time: '09:48:02', level: 'route', msg: 'reasoning-model selected (conceptual explanation)' }]
+    log: [{ time: '09:48:02', level: 'route', msg: 'Qwen3 8B selected (conceptual explanation)' }]
   }
 ]
 
