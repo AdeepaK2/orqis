@@ -229,6 +229,18 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
   )
 }
 
+/** Like Field, for a group of controls (checkboxes, chips): a fieldset, so clicking the heading doesn't
+ *  activate the first control the way a wrapping <label> would. */
+export function FieldGroup({ label, hint, children }: { label: string; hint?: string; children: ReactNode }): JSX.Element {
+  return (
+    <fieldset className="block min-w-0">
+      <legend className="mb-1.5 block text-[12.5px] font-medium text-ink">{label}</legend>
+      {children}
+      {hint && <span className="mt-1 block text-[12px] text-muted">{hint}</span>}
+    </fieldset>
+  )
+}
+
 export const inputCls =
   'w-full rounded-xl border border-line bg-surface px-3 py-2 text-[13px] text-ink placeholder:text-faint focus:border-brand/60 focus:outline-none focus:ring-2 focus:ring-brand/15'
 

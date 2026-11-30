@@ -1,16 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
 import { Activity, Info, Layers, Monitor } from 'lucide-react'
 import { Badge, Card, CardHeader, IconTile, Progress, STEP_ICONS, Tabs } from '@/components/ui'
-import { agentById, MODELS, modelLabel } from '@/data/mock'
+import { agentById, MODELS } from '@/data/mock'
+import { useModelLabel } from '@/lib/modelName'
 import type { LogLevel, Residency, RunStatus } from '@/data/types'
 import { cn } from '@/lib/util'
 import { useApp } from '@/store/app'
-import { useResources } from '@/store/resources'
+import { liveStateStyle } from '@/pages/LiveModels'
+import { useConnection } from '@/store/connection'
+import { useModels } from '@/store/models'
+import { fmt, useResources } from '@/store/resources'
 import { useActiveRun, useRun } from '@/store/run'
 import { StepStatusMark } from './StepStatus'
 
 export const RUN_BADGE: Record<RunStatus, { tone: 'green' | 'amber' | 'gray' | 'red'; label: string }> = {
+  planning: { tone: 'green', label: 'Planning' },
   running: { tone: 'green', label: 'Running' },
+  failed: { tone: 'red', label: 'Failed' },
   awaiting: { tone: 'amber', label: 'Needs approval' },
   done: { tone: 'gray', label: 'Completed' },
   stopped: { tone: 'red', label: 'Stopped' }
@@ -71,6 +77,7 @@ function WorkflowList(): JSX.Element | null {
 }
 
 function AgentList(): JSX.Element | null {
+  const modelLabel = useModelLabel()
   const run = useActiveRun()
   const agents = useApp((s) => s.agents)
   if (!run) return null
@@ -128,6 +135,43 @@ export const RESIDENCY: Record<Residency, { label: string; tone: 'green' | 'ambe
 }
 
 export function ModelResidency(): JSX.Element {
+  const live = useConnection((s) => s.status === 'live')
+  return live ? <LiveResidency /> : <DemoResidency />
+}
+
+function LiveResidency(): JSX.Element {
+  const models = useModels((s) => s.models).filter((m) => m.installed)
+  const setPage = useApp((s) => s.setPage)
+  return (
+    <Card>
+      <CardHeader
+        icon={Layers}
+        title="Model Residency"
+        action={
+          <button onClick={() => setPage('models')} className="text-[12.5px] font-medium text-brand-ink hover:underline">
+            Manage
+          </button>
+        }
+      />
+      <ul className="space-y-1 px-5 pb-4 pt-3">
+        {models.map((m) => {
+          const st = liveStateStyle[m.state]
+          return (
+            <li key={m.id} className="flex items-center gap-3 py-1">
+              <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', st.dot)} />
+              <span className="min-w-0 flex-1 truncate text-[14px]">{m.name}</span>
+              {m.state === 'loaded' && m.vram_gb !== null && <span className="tabular text-[12px] text-muted">{m.vram_gb.toFixed(1)} GB</span>}
+              <Badge tone={st.tone}>{st.label}</Badge>
+            </li>
+          )
+        })}
+        {!models.length && <li className="text-[12.5px] text-muted">No models downloaded yet.</li>}
+      </ul>
+    </Card>
+  )
+}
+
+function DemoResidency(): JSX.Element {
   const residency = useRun((s) => s.residency)
   const policy = useApp((s) => s.settings.residencyPolicy)
   const policyName = { workflow: 'Workflow-aware', lru: 'Least recently used', static: 'Static' }[policy]
@@ -149,7 +193,7 @@ export function ModelResidency(): JSX.Element {
             <li key={m.id} className="flex items-center gap-3 py-1">
               <span className={cn('h-2.5 w-2.5 rounded-full', r.dot)} />
               <span className="flex-1 text-[14px]">
-                {m.name} ({m.params})
+                {m.name}
               </span>
               <Badge tone={r.tone}>{r.label}</Badge>
             </li>
@@ -164,9 +208,13 @@ export function SystemResources(): JSX.Element {
   const m = useResources()
   const { vramLimit, ramLimit } = useApp((s) => s.settings)
   const rows = [
-    { label: 'VRAM (GPU)', value: `${m.vram.toFixed(1)} / ${vramLimit.toFixed(1)} GB (${Math.round((m.vram / vramLimit) * 100)}%)`, pct: (m.vram / vramLimit) * 100 },
+    {
+      label: 'VRAM (GPU)',
+      value: m.vram === null ? 'n/a' : `${m.vram.toFixed(1)} / ${vramLimit.toFixed(1)} GB (${Math.round((m.vram / vramLimit) * 100)}%)`,
+      pct: m.vram === null ? 0 : (m.vram / vramLimit) * 100
+    },
     { label: 'RAM', value: `${m.ram.toFixed(1)} / ${ramLimit.toFixed(1)} GB (${Math.round((m.ram / ramLimit) * 100)}%)`, pct: (m.ram / ramLimit) * 100 },
-    { label: 'GPU Utilisation', value: `${Math.round(m.gpu)}%`, pct: m.gpu },
+    { label: 'GPU Utilisation', value: fmt(m.gpu, 0, '%'), pct: m.gpu ?? 0 },
     { label: 'CPU Utilisation', value: `${Math.round(m.cpu)}%`, pct: m.cpu, light: true }
   ]
   return (

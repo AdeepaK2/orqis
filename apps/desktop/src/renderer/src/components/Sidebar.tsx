@@ -17,6 +17,7 @@ import {
 import type { PageId } from '@/data/types'
 import { cn } from '@/lib/util'
 import { useApp } from '@/store/app'
+import { useConnection } from '@/store/connection'
 import { useRun } from '@/store/run'
 
 export function Logo({ className }: { className?: string }): JSX.Element {
@@ -96,14 +97,27 @@ export function Sidebar(): JSX.Element {
         {SOON.map((n) => item(n, true))}
       </nav>
       <div className="p-3">
-        <div className="rounded-2xl border border-line bg-surface px-3.5 py-2.5 shadow-card">
-          <div className="flex items-center gap-2 text-[13.5px] font-semibold">
-            <span className="h-2.5 w-2.5 rounded-full bg-brand" />
-            Local Mode
-          </div>
-          <p className="mt-0.5 pl-[18px] text-[12px] text-muted">All processing on your machine</p>
-        </div>
+        <EngineStatus />
       </div>
     </aside>
+  )
+}
+
+function EngineStatus(): JSX.Element {
+  const status = useConnection((s) => s.status)
+  const label = { live: 'Engine connected', connecting: 'Connecting…', demo: 'Demo data' }[status]
+  const hint = {
+    live: 'Everything runs on this computer',
+    connecting: 'Starting the local engine',
+    demo: 'Engine offline — showing sample data'
+  }[status]
+  return (
+    <div className="rounded-2xl border border-line bg-surface px-3.5 py-2.5 shadow-card" role="status">
+      <div className="flex items-center gap-2 text-[13.5px] font-semibold">
+        <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', status === 'live' ? 'bg-brand' : status === 'connecting' ? 'animate-pulse2 bg-faint' : 'bg-warn')} />
+        {label}
+      </div>
+      <p className="mt-0.5 pl-[18px] text-[12px] text-muted">{hint}</p>
+    </div>
   )
 }
