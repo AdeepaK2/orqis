@@ -45,6 +45,13 @@ def main() -> None:
             emit(id=rid, event="pong", loaded=loaded)
         elif cmd == "quit":
             return
+        elif cmd == "optimize":
+            loaded = None
+            for i, part in enumerate(msg.get("parts") or ["text_encoder", "unet", "vae_decoder"]):
+                emit(id=rid, event="progress", step=i, steps=3, part=part)
+            with open(os.path.join(msg["model_dir"], "optimized-by-fake"), "w") as f:
+                f.write("1")
+            emit(id=rid, event="done", seconds=0.01)
         elif cmd == "generate":
             if msg["prompt"] == "crash":
                 os._exit(3)

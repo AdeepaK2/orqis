@@ -8,11 +8,14 @@ runtime_packages:
   - numpy==2.5.5
   - pillow==13.0.0
   - tokenizers==0.23.3
+  - onnx==1.23.2               # one-time 16-bit conversion of 32-bit model downloads
 
 output_folder: images        # inside the project folder (or Orqis's scratch folder) for images made on the Images page
 idle_release_s: 90           # free the GPU this long after the last image if nothing else needs it
 
-# Stable Diffusion-style models exported to ONNX (text_encoder, unet, vae_decoder, tokenizer, scheduler).
+# Stable Diffusion 1.x/2.x and SDXL models exported to ONNX (text encoder(s), unet, vae_decoder, tokenizer(s),
+# scheduler). 32-bit exports marked fp16 are converted to 16-bit once after download: on an 8 GB card a 32-bit
+# SD 1.5 UNet doesn't fit above 512x512 with DirectML.
 # Files are downloaded from Hugging Face at a fixed revision into models/images/<id>/.
 models:
   - id: sd-turbo
@@ -22,12 +25,77 @@ models:
     repo: Heliosoph/sd-turbo-onnx          # ONNX export of stabilityai/sd-turbo (fp32)
     revision: af9b98d8953bf466253d7c6f4d3b1ab776bffcd9
     include: [model_index.json, scheduler/, tokenizer/, text_encoder/, unet/, vae_decoder/]
-    size_gb: 4.8
-    vram_gb: 7.0                            # measured peak on an RTX 5070 Laptop (DirectML)
+    size_gb: 4.8                            # 2.4 GB on disk after the one-time 16-bit conversion
+    vram_gb: 6.8
+    fp16: true
     width: 512
     height: 512
     steps: 1                                # 1 is best; up to 4 adds detail
     max_steps: 4
     guidance: 0.0                           # turbo models ignore guidance and negative prompts
+    tags: [fast, drafts]
     license: Stability AI Community License (free for individuals and organisations under $1M annual revenue)
     license_url: https://huggingface.co/stabilityai/sd-turbo/blob/main/LICENSE.md
+
+  - id: realistic-vision-hyper
+    name: Realistic Vision 6 Hyper
+    publisher: SG161222 · ByteDance Hyper-SD
+    description: Photorealistic people, portraits and scenes in 4 steps. The best choice for photos.
+    repo: Heliosoph/realistic-vision-hyper-onnx  # Realistic Vision V6 + Hyper-SD 4-step LoRA, ONNX (fp32)
+    revision: 0bf80db521bcb87135592884d0debc87e3df51cd
+    include: [model_index.json, scheduler/, tokenizer/, text_encoder/, unet/, vae_decoder/]
+    size_gb: 3.9                            # 1.9 GB after the 16-bit conversion
+    vram_gb: 6.8                            # measured on an RTX 5070 Laptop after several image sizes; 4.2 GB at 512x512
+    fp16: true
+    width: 512
+    height: 512
+    steps: 4
+    max_steps: 8
+    guidance: 0.0
+    sampler: euler                          # Hyper-SD: deterministic Euler with trailing timesteps
+    timestep_spacing: trailing
+    tags: [photoreal, portraits]
+    content_note: Less filtered than the other models; can produce adult content.
+    license: CreativeML OpenRAIL-M (Realistic Vision); Hyper-SD by ByteDance
+    license_url: https://huggingface.co/SG161222/Realistic_Vision_V6.0_B1_noVAE
+
+  - id: dreamshaper-hyper
+    name: DreamShaper 8 Hyper
+    publisher: Lykon · ByteDance Hyper-SD
+    description: Versatile illustration, fantasy and concept art (also decent photos) in 4 steps.
+    repo: Heliosoph/dreamshaper-hyper-onnx  # DreamShaper + Hyper-SD 4-step LoRA, ONNX (fp32)
+    revision: 2c2046ee5e49ff3ce1f787ee51be2a6154b8bad1
+    include: [model_index.json, scheduler/, tokenizer/, text_encoder/, unet/, vae_decoder/]
+    size_gb: 3.9
+    vram_gb: 6.8
+    fp16: true
+    width: 512
+    height: 512
+    steps: 4
+    max_steps: 8
+    guidance: 0.0
+    sampler: euler
+    timestep_spacing: trailing
+    tags: [illustration, fantasy, concept art]
+    license: DreamShaper licence (see the model page); Hyper-SD by ByteDance
+    license_url: https://huggingface.co/Lykon/DreamShaper
+
+  - id: dreamshaper-xl
+    name: DreamShaper XL
+    publisher: Lykon
+    description: SDXL quality at 1024×1024 - detailed scenes, portraits and art. About 15 s per image.
+    repo: softwareweaver/dreamshaper-xl-1-0-Olive-Onnx  # DirectML-optimised ONNX (16-bit UNet, 32-bit VAE)
+    revision: 4ab326d414099a16391303e60c133668a5091059
+    include: [model_index.json, scheduler/, tokenizer/, tokenizer_2/, text_encoder/, text_encoder_2/, unet/, vae_decoder/]
+    architecture: sdxl
+    size_gb: 9.1
+    vram_gb: 6.9                            # measured on an RTX 5070 Laptop; text encoders run on the CPU
+    width: 1024
+    height: 1024
+    steps: 25
+    max_steps: 40
+    guidance: 6.0
+    sampler: euler_a
+    tags: [high quality, 1024 px, versatile]
+    license: CreativeML OpenRAIL++-M
+    license_url: https://huggingface.co/Lykon/dreamshaper-xl-1-0

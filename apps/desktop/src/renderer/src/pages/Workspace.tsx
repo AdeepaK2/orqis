@@ -22,7 +22,7 @@ export function WorkspacePage(): JSX.Element {
   const live = useConnection((s) => s.status === 'live')
   const mode = useRun((s) => s.mode)
   // Live chat has its own thread; agent runs (live or demo) render through the run store.
-  const liveChat = live && mode === 'chat'
+  const liveChat = live && mode !== 'autonomous'  // chat and image modes share the conversation thread
   return (
     <div className="flex h-full gap-4 pb-4 pr-4">
       <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card">

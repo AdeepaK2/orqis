@@ -109,7 +109,11 @@ Changes on the Settings page are saved in `.orqis/settings.json`, on top of `con
 
 ## Image generation
 
-Orqis can create pictures locally: on the **Images** page, in chat (with Tools on), and in agent tasks through the **Image Agent**.
+Orqis can create pictures locally in four places:
+- **Image** mode in the Workspace composer (next to Chat and Autonomous). Your prompt goes straight to the image model, and the picture appears in the conversation and is saved in History.
+- The **Images** page.
+- Chat with Tools on, where the model decides to make a picture.
+- Agent tasks, through the **Image Agent**.
 
 **Setup.** On the Images page, press **Set up image generation**. That one click:
 - installs the image runtime (ONNX Runtime with DirectML, about 100 MB) in `.orqis/image-venv`;
@@ -130,7 +134,26 @@ There's nothing to install by hand.
 
 An existing file is never replaced: `banner.png` becomes `banner-2.png`. Each PNG stores its prompt, seed and settings, so **Use again** on the Images page reproduces it.
 
-**Models** are listed in `configs/images.yaml`. Any Stable Diffusion-style ONNX export (text encoder, UNet, VAE decoder, CLIP tokenizer and Euler scheduler config) can be added there. SD-Turbo is under the Stability AI Community License: free for individuals and organisations under $1M in annual revenue.
+**Models.** Download any of these on the Images page:
+
+| Model | Best for | Native size | Steps | Time on RTX 5070 Laptop | Download |
+|---|---|---|---|---|---|
+| SD-Turbo | quick drafts | 512×512 | 1 | 0.4 s | 4.8 GB (2.4 GB after optimizing) |
+| Realistic Vision 6 Hyper | photos, portraits | 512×512 | 4 | 0.4–1.4 s | 3.9 GB (2.0 GB) |
+| DreamShaper 8 Hyper | illustration, fantasy, concept art | 512×512 | 4 | 1.0–1.4 s | 3.9 GB (2.0 GB) |
+| DreamShaper XL | highest quality, detailed scenes | 1024×1024 | 25 | 15–22 s | 9.1 GB |
+
+How the models are run:
+- **16-bit conversion.** 32-bit downloads are converted to 16-bit once, automatically (about 30 s, shown as "Optimizing for your GPU"). A 32-bit SD 1.5 model doesn't fit an 8 GB card above 512×512, and the conversion halves both GPU memory and disk use.
+- **SDXL on 8 GB.** SDXL runs its two text encoders on the CPU, does guidance as two passes, and decodes large images in tiles, so peak GPU memory stays under 7 GB.
+- **Adding models.** Any Stable Diffusion 1.x/2.x or SDXL ONNX export can be added to `configs/images.yaml`.
+
+Licences:
+- SD-Turbo: Stability AI Community License.
+- Realistic Vision: CreativeML OpenRAIL-M.
+- DreamShaper XL: OpenRAIL++.
+- The Hyper models include ByteDance's Hyper-SD.
+- Realistic Vision is less filtered and can produce adult content.
 
 **Prompts.** The image model can't write legible text, so keep words out of prompts and add them afterwards.
 

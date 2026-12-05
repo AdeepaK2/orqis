@@ -67,6 +67,13 @@ class ImageModelSpec(BaseModel):
     steps: int = 1
     max_steps: int = 4
     guidance: float = 0.0
+    architecture: str = "sd"            # sd (1.x/2.x) | sdxl
+    sampler: str = "auto"               # auto (Euler, ancestral when steps > 1) | euler | euler_a
+    timestep_spacing: str | None = None  # overrides the model's scheduler config (Hyper-SD needs "trailing")
+    cpu_text_encoders: bool = True      # SDXL: text encoders on the CPU so the GPU only holds the UNet and VAE
+    fp16: bool = False                  # convert the 32-bit download to 16-bit once (halves GPU memory)
+    tags: list[str] = Field(default_factory=list)
+    content_note: str = ""
     license: str = ""
     license_url: str = ""
 
@@ -163,6 +170,7 @@ class ImageService:
         self.setup_error: str | None = None
         self.downloads: dict[str, DownloadState] = {}
         self._download_tasks: dict[str, asyncio.Task[None]] = {}
+        self._optimizing: dict[str, asyncio.Task[None]] = {}
         self.gpu_busy_elsewhere: Callable[[], bool] = lambda: False  # set by the engine
 
     # ---- state ----------------------------------------------------------------------------------
@@ -177,6 +185,17 @@ class ImageService:
 
     def installed(self, model_id: str) -> bool:
         return (self.model_dir(model_id) / COMPLETE_MARKER).is_file()
+
+    def _marker(self, model_id: str) -> dict[str, Any]:
+        with contextlib.suppress(OSError, json.JSONDecodeError):
+            return json.loads((self.model_dir(model_id) / COMPLETE_MARKER).read_text(encoding="utf-8")) or {}
+        return {}
+
+    def optimized(self, model_id: str) -> bool:
+        return bool(self._marker(model_id).get("fp16"))
+
+    def needs_optimizing(self, model_id: str) -> bool:
+        return self.spec(model_id).fp16 and self.installed(model_id) and not self.optimized(model_id)
 
     def runtime_ready(self) -> bool:
         if self.worker_command is not None:
@@ -207,7 +226,8 @@ class ImageService:
                 "packages": self.config.runtime_packages,
                 "path": str(self.runtime.venv),
             },
-            "models": [{**m.model_dump(), "installed": self.installed(m.id),
+            "models": [{**m.model_dump(), "installed": self.installed(m.id), "optimized": not self.needs_optimizing(m.id),
+                        "optimizing": m.id in self._optimizing and not self._optimizing[m.id].done(),
                         "download": asdict(self.downloads[m.id]) if m.id in self.downloads and self.downloads[m.id].status == "running" else None}
                        for m in self.config.models],
             "ready": self.ready(),
@@ -246,6 +266,9 @@ class ImageService:
             (self.runtime.venv / READY_MARKER).write_text(json.dumps({"providers": providers, "at": time.time()}), encoding="utf-8")
             self._setup_line(f"✓ Image runtime ready ({providers.replace(',', ', ')})")
             self.bus.publish("images.setup", {"status": "done"})
+            for m in self.config.models:
+                if self.needs_optimizing(m.id):
+                    self.start_optimize(m.id)
         except Exception as e:  # noqa: BLE001 - shown in the app
             self.setup_error = str(e)
             self._setup_line(f"✗ {e}")
@@ -333,6 +356,8 @@ class ImageService:
                 done_bytes += size or result.received
             (target / COMPLETE_MARKER).write_text(json.dumps({"repo": spec.repo, "revision": spec.revision}), encoding="utf-8")
             st.received, st.status = st.total, "done"
+            if spec.fp16 and self.runtime_ready():
+                self.start_optimize(spec.id)
         except asyncio.CancelledError:
             st.status = "cancelled"
             raise
@@ -354,6 +379,42 @@ class ImageService:
             await self.release()
         await asyncio.to_thread(shutil.rmtree, self.model_dir(model_id), True)
         self.bus.publish("images.changed", {})
+
+    # ---- one-time 16-bit conversion ------------------------------------------------------------------
+    def start_optimize(self, model_id: str) -> asyncio.Task[None]:
+        task = self._optimizing.get(model_id)
+        if task is None or task.done():
+            task = asyncio.get_running_loop().create_task(self._optimize(model_id), name=f"image-optimize-{model_id}")
+            self._optimizing[model_id] = task
+        return task
+
+    async def ensure_optimized(self, model_id: str) -> None:
+        if self.needs_optimizing(model_id) or (model_id in self._optimizing and not self._optimizing[model_id].done()):
+            await self.start_optimize(model_id)
+        if self.needs_optimizing(model_id):
+            raise ImageError(f"Couldn't optimize {self.spec(model_id).name}; see .orqis/logs/image-worker.log")
+
+    async def _optimize(self, model_id: str) -> None:
+        if not self.needs_optimizing(model_id):
+            return
+        spec = self.spec(model_id)
+        self.bus.publish("images.optimize", {"model_id": model_id, "status": "running", "step": 0, "steps": 3})
+        try:
+            if self.resident == model_id:
+                self.resident = None
+            ev = await self._command({"cmd": "optimize", "model_dir": str(self.model_dir(model_id))},
+                                     on_event=lambda e: self.bus.publish("images.optimize", {
+                                         "model_id": model_id, "status": "running", "step": e.get("step", 0),
+                                         "steps": e.get("steps", 3), "part": e.get("part")}), timeout=3600)
+            marker = {**self._marker(model_id), "fp16": True}
+            (self.model_dir(model_id) / COMPLETE_MARKER).write_text(json.dumps(marker), encoding="utf-8")
+            log.info("Optimized %s to 16-bit in %ss", spec.name, ev.get("seconds"))
+            self.bus.publish("images.optimize", {"model_id": model_id, "status": "done", "seconds": ev.get("seconds")})
+        except ImageError as e:
+            log.warning("Optimizing %s failed: %s", spec.name, e)
+            self.bus.publish("images.optimize", {"model_id": model_id, "status": "error", "error": str(e)})
+        finally:
+            self.bus.publish("images.changed", {})
 
     # ---- worker process -------------------------------------------------------------------------
     async def _ensure_worker(self) -> None:
@@ -497,7 +558,7 @@ class ImageService:
 
         def size(v: int | None, default: int) -> int:
             v = int(v or default)
-            return max(256, min(1024, round(v / 64) * 64))
+            return max(256, min(1536, round(v / 64) * 64))
 
         params = {
             "prompt": prompt[:1000],
@@ -536,6 +597,9 @@ class ImageService:
             results: list[dict[str, Any]] = []
             error: str | None = None
             try:
+                if self.needs_optimizing(spec.id) or (spec.id in self._optimizing and not self._optimizing[spec.id].done()):
+                    self.bus.publish("image.progress", {**self.active, "phase": "optimizing"})
+                    await self.ensure_optimized(spec.id)
                 for m in restore:
                     await self.manager.unload(m)
                 for i, out in enumerate(outputs):
@@ -550,8 +614,11 @@ class ImageService:
                             self.bus.publish("image.progress", {**self.active, "phase": "generating"})
 
                     meta = {**params, "seed": seed, "model": spec.id, "model_name": spec.name, "software": "Orqis"}
+                    options = {"sampler": spec.sampler, "timestep_spacing": spec.timestep_spacing,
+                               "cpu_text_encoders": spec.cpu_text_encoders}
                     ev = await self._command({"cmd": "generate", "model_dir": str(self.model_dir(spec.id)), **params,
-                                              "seed": seed, "out": str(out), "metadata": meta}, on_event=progress)
+                                              "seed": seed, "out": str(out), "metadata": meta, "options": options},
+                                             on_event=progress)
                     self.resident = spec.id
                     self.last_device = ev.get("device")
                     entry = {"id": uuid.uuid4().hex[:12], "path": str(out), **{k: v for k, v in meta.items() if k != "software"},

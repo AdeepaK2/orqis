@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from pathlib import Path
 from typing import Any
 
@@ -71,8 +72,8 @@ class GenerateBody(BaseModel):
     prompt: str = Field(min_length=1, max_length=1000)
     model: str | None = None
     negative_prompt: str = Field("", max_length=1000)
-    width: int | None = Field(None, ge=256, le=1024)
-    height: int | None = Field(None, ge=256, le=1024)
+    width: int | None = Field(None, ge=256, le=1536)
+    height: int | None = Field(None, ge=256, le=1536)
     steps: int | None = Field(None, ge=1, le=50)
     guidance: float | None = Field(None, ge=0, le=20)
     seed: int | None = Field(None, ge=0, le=2**31 - 1)
@@ -140,6 +141,92 @@ async def generate(body: GenerateBody, request: Request) -> dict:
     task.add_done_callback(request.app.state.background.discard)
     return {"model": spec.id, "seed": params["seed"], "count": body.count, "outputs": [str(p) for p in outputs],
             "steps": params["steps"], "width": params["width"], "height": params["height"]}
+
+
+class ChatImageBody(BaseModel):
+    text: str = Field(min_length=1, max_length=1000)
+    conversation_id: str | None = None
+    project_id: str | None = None
+    model: str | None = None
+    width: int | None = Field(None, ge=256, le=1536)
+    height: int | None = Field(None, ge=256, le=1536)
+    steps: int | None = Field(None, ge=1, le=50)
+    seed: int | None = Field(None, ge=0, le=2**31 - 1)
+
+
+@router.post("/chat", status_code=202)
+async def chat_image(body: ChatImageBody, request: Request) -> dict:
+    """Image mode in the Workspace: the prompt goes straight to the image model and the picture is saved in the
+    conversation, as a reply with a generate_image call. Progress arrives as the usual chat.started, chat.tool and
+    chat.done events, so the chat thread and History show it like any other turn."""
+    eng = engine(request)
+    svc = eng.images
+    if not svc.ready():
+        raise HTTPException(409, "Image generation isn't set up yet. Set it up on the Images page.")
+    if svc.gpu_busy_elsewhere():
+        raise HTTPException(409, "A chat reply, agent task or experiment is using the GPU. Wait for it to finish or stop it first.")
+    if svc.active:
+        raise HTTPException(409, "Another image is being generated")
+    req = ImageRequest(prompt=body.text, model=body.model, width=body.width, height=body.height, steps=body.steps, seed=body.seed)
+    try:
+        spec, params = svc.resolve_request(req)
+    except KeyError as e:
+        raise HTTPException(404, str(e).strip("'\"")) from e
+    except (ImageError, ValueError) as e:
+        raise HTTPException(400, str(e)) from e
+    req.model, req.seed = spec.id, params["seed"]
+
+    conv = eng.history.conversation(body.conversation_id) if body.conversation_id else None
+    if body.conversation_id and conv is None:
+        raise HTTPException(404, "Conversation not found")
+    if conv is None:
+        if body.project_id and eng.history.project(body.project_id) is None:
+            raise HTTPException(404, "Project not found")
+        conv = eng.history.create_conversation(body.text.splitlines()[0][:80], project=body.project_id)
+    out_dir, folder = _output_dir(eng, conv.get("project"))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = unique_path(out_dir / f"{slugify(params['prompt'])}-{params['seed']}.png")
+    path.touch()  # reserve the name; the worker replaces it atomically
+
+    user = eng.history.add_message(conv["id"], "user", body.text)
+    reason = f"Image · {spec.name}"
+    reply = eng.history.add_message(conv["id"], "assistant", "", route_reason=reason, status="streaming")
+    ids = {"conversation_id": conv["id"], "message_id": reply["id"]}
+    info = {**ids, "conversation_title": conv["title"], "user_message_id": user["id"], "user_text": body.text, "attachments": [],
+            "model_id": None, "reason": reason, "thinking": False, "tools": False, "project_id": conv.get("project"), "image": True}
+    eng.bus.publish("chat.started", info)
+    call: dict[str, Any] = {"id": f"img_{reply['id'][-8:]}", "name": "generate_image", "title": f"Generate image: {params['prompt'][:80]}",
+                            "args": {"prompt": params["prompt"], "width": params["width"], "height": params["height"],
+                                     "steps": params["steps"], "seed": params["seed"]},
+                            "status": "running"}
+    eng.bus.publish("chat.tool", {**ids, "call": call})
+    started = time.perf_counter()
+
+    async def run() -> None:
+        status, error, content, stats = "complete", None, "", None
+        try:
+            [img] = await svc.generate(req, [path], owner="page",
+                                       extra={"project_id": conv.get("project"), "folder": folder, "conversation_id": conv["id"]})
+            secs = time.perf_counter() - started
+            call.update(status="ok", files=[path.name], files_abs=[str(path)], duration_ms=int(secs * 1000),
+                        preview=f"{img['width']}×{img['height']}, seed {img['seed']}")
+            content = (f"Created with {spec.name} · {img['width']}×{img['height']} · {img['steps']} step"
+                       f"{'' if img['steps'] == 1 else 's'} · seed {img['seed']} · saved as `{path.name}`")
+            stats = {"total_s": round(secs, 2), "generate_s": img.get("generate_s"), "load_s": img.get("load_s")}
+        except ImageError as e:
+            status = "cancelled" if str(e) == "Cancelled" else "error"
+            error = None if status == "cancelled" else str(e)
+            call.update(status="error", error=str(e))
+        finally:
+            if path.is_file() and path.stat().st_size == 0:
+                path.unlink(missing_ok=True)
+            eng.history.update_message(reply["id"], content=content, status=status, error=error, tool_calls=[call], stats=stats)
+            eng.bus.publish("chat.tool", {**ids, "call": call})
+            eng.bus.publish("chat.done", {**ids, "status": status, "error": error, "stats": stats or {}, "model_id": None})
+
+    request.app.state.background.add(task := asyncio.create_task(run()))
+    task.add_done_callback(request.app.state.background.discard)
+    return info
 
 
 @router.post("/cancel")

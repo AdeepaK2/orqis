@@ -7,6 +7,7 @@ import { Badge, Button, Card, CardHeader } from '@/components/ui'
 import { downloadText } from '@/lib/util'
 import { useApp } from '@/store/app'
 import { useChat, type LiveMessage } from '@/store/chat'
+import { useImages } from '@/store/images'
 import { useModels } from '@/store/models'
 import { ToolCalls } from './ToolCalls'
 
@@ -215,6 +216,7 @@ function AssistantReply({ m }: { m: LiveMessage }): JSX.Element {
         )}
 
         {!!m.tool_calls?.length && <ToolCalls calls={m.tool_calls} messageId={m.id} />}
+        {streaming && m.route_reason?.startsWith('Image') && <ImageProgress />}
 
         {m.content && (
           <div className={streaming ? 'caret prose-chat mt-1.5 text-[14px]' : 'prose-chat mt-1.5 text-[14px]'}>
@@ -291,5 +293,20 @@ export function ChatInfoPanel(): JSX.Element {
         )}
       </div>
     </Card>
+  )
+}
+
+function ImageProgress(): JSX.Element | null {
+  const active = useImages((s) => s.status?.active)
+  if (!active) return null
+  return (
+    <div className="mt-2 flex items-center gap-2 text-[12.5px] text-muted">
+      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+      {active.phase === 'optimizing'
+        ? 'Optimizing the image model for your GPU (once, about 30 s)…'
+        : active.phase === 'loading'
+          ? 'Loading the image model (the first image takes a few seconds)…'
+          : `Step ${active.step} of ${active.steps}`}
+    </div>
   )
 }

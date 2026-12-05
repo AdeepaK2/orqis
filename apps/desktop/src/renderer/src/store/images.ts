@@ -17,9 +17,15 @@ export interface ImageModel {
   steps: number
   max_steps: number
   guidance: number
+  architecture: 'sd' | 'sdxl'
+  tags: string[]
+  content_note: string
   license: string
   license_url: string
   installed: boolean
+  /** false until a 32-bit download has been converted to 16-bit (done automatically, once) */
+  optimized: boolean
+  optimizing: boolean
   download: ImageDownload | null
 }
 
@@ -43,7 +49,7 @@ export interface ImageJob {
   steps: number
   prompt: string
   started_at: number
-  phase?: 'loading' | 'generating'
+  phase?: 'loading' | 'generating' | 'optimizing'
 }
 
 export interface GalleryImage {
@@ -88,6 +94,22 @@ export interface GenerateOptions {
   count?: number
 }
 
+/** Size presets shared by the Images page and Image mode in the Workspace. */
+export const SIZES = [
+  { id: 'square', label: 'Square', sd: [512, 512], xl: [1024, 1024] },
+  { id: 'landscape', label: 'Landscape', sd: [768, 512], xl: [1216, 832] },
+  { id: 'portrait', label: 'Portrait', sd: [512, 768], xl: [832, 1216] },
+  { id: 'banner', label: 'Banner', sd: [768, 384], xl: [1344, 768] }
+] as const
+export type SizeId = (typeof SIZES)[number]['id']
+
+/** Pixel size of a preset for a model: SDXL-class models (native 1024) get ~1 megapixel, SD 1.5/2.x get ~0.25. */
+export function sizeFor(id: SizeId, model?: { width: number } | null): { w: number; h: number } {
+  const preset = SIZES.find((s) => s.id === id) ?? SIZES[0]
+  const [w, h] = (model?.width ?? 512) >= 1024 ? preset.xl : preset.sd
+  return { w, h }
+}
+
 const errorText = (e: unknown): string => {
   const msg = e instanceof Error ? e.message : String(e)
   return /\{"detail":"(.*)"\}$/s.exec(msg)?.[1] ?? msg
@@ -99,6 +121,9 @@ interface ImagesState {
   gallery: GalleryImage[]
   galleryProject: string | null
   lastError: string | null
+  /** Image mode in the Workspace composer: chosen model (null = default) and size. */
+  pick: { model: string | null; size: SizeId }
+  setPick: (p: Partial<{ model: string | null; size: SizeId }>) => void
   refresh: () => Promise<void>
   refreshGallery: () => Promise<void>
   setup: () => Promise<void>
@@ -133,6 +158,8 @@ export const useImages = create<ImagesState>((set, get) => {
     gallery: [],
     galleryProject: null,
     lastError: null,
+    pick: { model: null, size: 'square' },
+    setPick: (p) => set({ pick: { ...get().pick, ...p } }),
 
     refresh: async () => {
       try {
@@ -204,6 +231,14 @@ export const useImages = create<ImagesState>((set, get) => {
           if (dl.status === 'done') useApp.getState().toast('Image model downloaded')
           if (dl.status === 'error') useApp.getState().toast(`Download failed: ${dl.error}`, 'error')
           if (dl.status !== 'running') scheduleRefresh()
+          break
+        }
+        case 'images.optimize': {
+          if (status && d.model_id)
+            set({ status: { ...status, models: status.models.map((m) => (m.id === d.model_id ? { ...m, optimizing: d.status === 'running' } : m)) } })
+          if (d.status === 'done') useApp.getState().toast('Image model optimized for your GPU')
+          if (d.status === 'error') useApp.getState().toast(`Optimizing the image model failed: ${String(d.error)}`, 'error')
+          if (d.status !== 'running') scheduleRefresh()
           break
         }
         case 'images.changed':

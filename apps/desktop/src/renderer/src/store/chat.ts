@@ -88,6 +88,8 @@ interface ChatState {
   setTools: (v: boolean) => void
   setModel: (id: string) => void
   send: (text: string, attachments: PendingAttachment[]) => Promise<boolean>
+  /** Image mode: the prompt goes straight to the image model; the picture is saved in this conversation. */
+  sendImage: (text: string, opts: { model: string | null; width: number; height: number }) => Promise<boolean>
   cancel: () => Promise<void>
   newChat: () => void
   open: (id: string) => Promise<void>
@@ -163,6 +165,25 @@ export const useChat = create<ChatState>((set, get) => {
           })
         })
         ensureMessages(info, text, attachments)
+        return true
+      } catch (e) {
+        useApp.getState().toast(errorText(e), 'error')
+        return false
+      }
+    },
+
+    sendImage: async (text, opts) => {
+      const s = get()
+      if (s.activeMessageId) return false
+      try {
+        const info = await api<Record<string, unknown>>('/api/images/chat', {
+          method: 'POST',
+          body: JSON.stringify({
+            text, conversation_id: s.conversationId, model: opts.model, width: opts.width, height: opts.height,
+            project_id: s.conversationId ? null : useProjects.getState().activeId
+          })
+        })
+        ensureMessages(info, text, [])
         return true
       } catch (e) {
         useApp.getState().toast(errorText(e), 'error')

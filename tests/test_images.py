@@ -275,3 +275,50 @@ def test_setup_checks_the_module_not_the_pinned_requirement() -> None:
     assert import_name("onnxruntime-directml==1.24.4") == "onnxruntime"
     assert import_name("pillow") == "PIL"
     assert import_name("scikit-learn>=1.5") == "sklearn"
+
+
+def test_image_mode_in_chat(client, model_dir) -> None:
+    r = client.post("/api/images/chat", json={"text": "a fox"}, headers=H)
+    assert r.status_code == 409 and "Images page" in r.json()["detail"]  # not set up yet
+    install_model(model_dir / "images")
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()  # hello
+        info = client.post("/api/images/chat", json={"text": "A fox in snow", "seed": 9}, headers=H).json()
+        types = []
+        while "chat.done" not in types:
+            e = ws.receive_json()
+            types.append(e["type"])
+    assert info["image"] is True and info["reason"] == "Image · SD-Turbo"
+    assert types.index("chat.started") < types.index("chat.tool") < types.index("chat.done")
+    conv = client.get(f"/api/conversations/{info['conversation_id']}").json()
+    user, reply = conv["messages"]
+    assert user["content"] == "A fox in snow" and reply["status"] == "complete"
+    [call] = reply["tool_calls"]
+    assert call["name"] == "generate_image" and call["status"] == "ok" and call["files"] == ["a-fox-in-snow-9.png"]
+    assert Path(call["files_abs"][0]).read_bytes().startswith(PNG)
+    assert "seed 9" in reply["content"]
+    # the next image goes into the same conversation
+    again = client.post("/api/images/chat", json={"text": "now at night", "conversation_id": info["conversation_id"]}, headers=H)
+    assert again.status_code == 202
+    deadline = time.time() + 10
+    while time.time() < deadline and client.get(f"/api/conversations/{info['conversation_id']}").json()["messages"][-1]["status"] == "streaming":
+        time.sleep(0.05)
+    assert len(client.get(f"/api/conversations/{info['conversation_id']}").json()["messages"]) == 4
+
+
+async def test_32bit_models_are_optimized_once(svc_env, tmp_path) -> None:
+    _, _, svc, bus, work = svc_env
+    d = tmp_path / "models" / "images" / "sd-turbo"  # fp16: true in the catalog
+    assert svc.needs_optimizing("sd-turbo")
+    q = bus.subscribe()
+    await svc.generate(ImageRequest(prompt="a", seed=1), [work / "o1.png"], owner="page")
+    assert (d / "optimized-by-fake").is_file() and svc.optimized("sd-turbo") and not svc.needs_optimizing("sd-turbo")
+    phases = [e.data.get("phase") for e in (q.get_nowait() for _ in range(q.qsize())) if e.type == "image.progress"]
+    assert "optimizing" in phases
+    (d / "optimized-by-fake").unlink()
+    await svc.generate(ImageRequest(prompt="b", seed=2), [work / "o2.png"], owner="page")
+    assert not (d / "optimized-by-fake").exists()  # not converted twice
+    xl = install_model(tmp_path / "models" / "images", "dreamshaper-xl")  # already 16-bit where it matters
+    assert not svc.needs_optimizing("dreamshaper-xl")
+    await svc.generate(ImageRequest(prompt="c", model="dreamshaper-xl", seed=3), [work / "o3.png"], owner="page")
+    assert not (xl / "optimized-by-fake").exists()

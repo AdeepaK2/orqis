@@ -28,7 +28,7 @@ export function TitleBar(): JSX.Element {
   const run = useActiveRun()
   const live = useConnection((s) => s.status === 'live')
   const mode = useRun((s) => s.mode)
-  const liveChat = live && mode === 'chat'
+  const liveChat = live && mode !== 'autonomous'
   const chatTitle = useChat((s) => s.title)
   const crumb = liveChat ? chatTitle : run?.title
   const bridge = window.orqis

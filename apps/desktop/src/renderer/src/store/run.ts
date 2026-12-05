@@ -25,8 +25,9 @@ export interface RoutingDecision {
 }
 
 interface RunState {
-  mode: 'chat' | 'autonomous'
-  setMode: (m: 'chat' | 'autonomous') => void
+  /** chat: one model answers · autonomous: agents plan and run a task · image: the prompt goes to the image model */
+  mode: 'chat' | 'autonomous' | 'image'
+  setMode: (m: 'chat' | 'autonomous' | 'image') => void
   modelChoice: string
   setModelChoice: (id: string) => void
   messages: Message[]

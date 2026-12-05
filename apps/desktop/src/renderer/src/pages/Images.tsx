@@ -21,19 +21,12 @@ import { Badge, Button, Card, CardHeader, Empty, Field, Page, PageHeader, Progre
 import { cn } from '@/lib/util'
 import { useApp } from '@/store/app'
 import { useConnection } from '@/store/connection'
-import { useImages, type GalleryImage, type ImageModel } from '@/store/images'
+import { SIZES, sizeFor, useImages, type GalleryImage, type ImageModel, type SizeId } from '@/store/images'
 import { useProjects } from '@/store/projects'
 import { filePreviewUrl } from '@/store/tools'
 
 const GB = 1024 ** 3
 
-const SIZES = [
-  { id: 'square', label: 'Square', w: 512, h: 512 },
-  { id: 'landscape', label: 'Landscape', w: 768, h: 512 },
-  { id: 'portrait', label: 'Portrait', w: 512, h: 768 },
-  { id: 'banner', label: 'Banner', w: 768, h: 384 }
-] as const
-type SizeId = (typeof SIZES)[number]['id']
 
 export function ImagesPage(): JSX.Element {
   const live = useConnection((s) => s.status === 'live')
@@ -182,9 +175,24 @@ function ModelRow({ model: m, busy }: { model: ImageModel; busy: boolean }): JSX
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[13.5px] font-medium">{m.name}</span>
           <span className="text-[12px] text-faint">{m.publisher}</span>
-          {m.installed && <Badge tone="green">Downloaded</Badge>}
+          {m.installed && !m.optimizing && <Badge tone="green">Downloaded</Badge>}
+          {m.optimizing && (
+            <Badge tone="amber" icon={Loader2}>
+              Optimizing for your GPU…
+            </Badge>
+          )}
         </div>
         <p className="text-[12.5px] text-muted">{m.description}</p>
+        {(m.tags.length > 0 || m.content_note) && (
+          <div className="mt-1 flex flex-wrap items-center gap-1">
+            {m.tags.map((t) => (
+              <Badge key={t} tone="gray">
+                {t}
+              </Badge>
+            ))}
+            {m.content_note && <span className="text-[11.5px] text-warn">{m.content_note}</span>}
+          </div>
+        )}
         <p className="mt-0.5 text-[11.5px] text-faint">
           {m.size_gb.toFixed(1)} GB · {m.width}×{m.height} · up to ~{m.vram_gb.toFixed(1)} GB of GPU memory while generating ·{' '}
           <a className="underline-offset-2 hover:underline" title={m.license} href={m.license_url} target="_blank" rel="noreferrer">
@@ -238,11 +246,12 @@ function Studio(): JSX.Element {
   const { generate, cancel } = useImages.getState()
   const toast = useApp((s) => s.toast)
 
+  // Each model has its own sweet spot (1 for SD-Turbo, 4 for Hyper models, ~25 for SDXL).
   useEffect(() => {
-    if (model) setSteps((s) => Math.min(s, model.max_steps))
-  }, [model])
+    if (model) setSteps(model.steps)
+  }, [model?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const dims = SIZES.find((s) => s.id === size) ?? SIZES[0]
+  const dims = sizeFor(size, model)
   const usesGuidance = (model?.guidance ?? 0) > 1
 
   const submit = async (): Promise<void> => {
@@ -257,7 +266,7 @@ function Studio(): JSX.Element {
     setNegative(img.negative_prompt ?? '')
     setSeed(String(img.seed))
     setSteps(img.steps)
-    const match = SIZES.find((s) => s.w === img.width && s.h === img.height)
+    const match = SIZES.find((s) => (s.sd[0] === img.width && s.sd[1] === img.height) || (s.xl[0] === img.width && s.xl[1] === img.height))
     if (match) setSize(match.id)
     if (installed.some((m) => m.id === img.model)) setModelId(img.model)
   }
@@ -334,7 +343,9 @@ function Studio(): JSX.Element {
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-[12.5px] text-muted">
                   <span>
-                    {active.phase === 'loading'
+                    {active.phase === 'optimizing'
+                      ? 'Optimizing the model for your GPU (once, about 30 s)…'
+                      : active.phase === 'loading'
                       ? 'Loading the model…'
                       : active.owner !== 'page'
                         ? 'An agent is creating an image…'
@@ -344,7 +355,7 @@ function Studio(): JSX.Element {
                     <Square className="h-3 w-3 fill-current" /> Cancel
                   </button>
                 </div>
-                <Progress value={active.phase === 'loading' ? 5 : pct} />
+                <Progress value={active.phase === 'loading' || active.phase === 'optimizing' ? 5 : pct} />
               </div>
             ) : (
               <Button type="submit" variant="primary" icon={Sparkles} disabled={!prompt.trim()} className="w-full justify-center">
