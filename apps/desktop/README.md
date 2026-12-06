@@ -1,40 +1,40 @@
 # Orqis Studio
 
-Desktop UI for Orqis, built with Electron, React, TypeScript and Tailwind.
+The Electron + React desktop app for Orqis. Start with the [repository README](../../README.md)
+for Python, Ollama and model setup.
 
-On launch, Electron starts the Python engine (`apps/api`, see the root README) from the repo's `.venv` and connects to it over a WebSocket (`src/renderer/src/api/client.ts`, `store/connection.ts`). Hardware monitoring is live. Agent runs, models and routing still come from the simulated engine in `src/renderer/src/store/` until later milestones. If the engine can't be reached, the whole UI runs on sample data and shows a **Demo data** badge.
+From this directory:
 
-## Run
-
-```bash
-npm install
-npm run dev        # launches Electron (and the engine) with hot reload
-npm run build      # production bundles in out/
-npm run typecheck
+```powershell
+npm.cmd ci
+npm.cmd run dev
+npm.cmd run typecheck
+npm.cmd test
+npm.cmd run build
+npm.cmd run test:smoke  # hidden window, isolated state, no engine
 ```
 
-## Layout
+Electron starts the engine from the repository's `.venv`, connects over REST and WebSocket,
+and stops it when the app exits. Live pages use the engine; disconnected pages show sample data
+with a **Demo data** badge.
 
-```
-src/
-├── main/            Electron main process (frameless window, window-control IPC)
-├── preload/         Exposes window.orqis (minimise / maximise / close)
-└── renderer/src/
-    ├── pages/       Home, Workspace, Projects, Agents, Models, Orchestration,
-    │                Resources, Tools, History, Research Lab, Settings
-    ├── workspace/   Chat thread pieces: execution plan, live panel, composer, artifacts
-    ├── components/  UI primitives, sidebar, title bar, SVG charts
-    ├── store/       zustand stores — app settings, run simulation, resource monitor
-    └── data/        Types and mock data
-```
+| Directory | Purpose |
+|---|---|
+| `src/main/` | Window management, engine startup, IPC and assistant overlay |
+| `src/preload/` | Controlled `window.orqis` bridge |
+| `src/renderer/src/pages/` | Product screens and their live counterparts |
+| `src/renderer/src/workspace/` | Conversations, composer, tool calls and artifacts |
+| `src/renderer/src/store/` | Zustand state, engine events and demo simulation |
+| `src/renderer/src/components/` | Shared controls, navigation and charts |
+| `src/renderer/src/data/` | Shared types and disconnected demo data |
 
-Engine events arrive on one WebSocket and are applied to the stores (`store/connection.ts`). Each milestone replaces one part of the simulation. The components only read from the stores, so they don't need to change.
+`ORQIS_NO_BACKEND=1` uses an engine you started yourself, or demo mode.
+`ORQIS_BACKEND_PORT` overrides port 8765; also update the renderer's `connect-src` policy
+if you change it.
 
-Environment variables:
-- `ORQIS_NO_BACKEND=1`: don't start the engine (use one you started yourself, or demo mode).
-- `ORQIS_BACKEND_PORT`: engine port (default 8765). If you change it, also update `connect-src` in `src/renderer/index.html`.
+Colors use CSS variables in `src/renderer/src/index.css`. Rollup uses its WASM build to
+support Windows environments that block the native module.
 
-## Notes
+See [architecture](../../docs/architecture.md) and [Windows packaging](../../docs/packaging.md).
 
-- `package.json` overrides `rollup` with `@rollup/wasm-node`. On this machine, Windows Application Control blocks Rollup's native `.node` binary, and the WASM build avoids it.
-- Theme colours are CSS variables in `src/renderer/src/index.css`, with light and dark sets.
+Use Node.js 22.12 or newer. The first Electron launch downloads its binary if needed.

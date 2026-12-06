@@ -3,12 +3,12 @@ import {
   Box,
   CalendarClock,
   ChartColumn,
-  FlaskConical,
   FolderClosed,
   History,
   House,
   ImageIcon,
   MessageSquareText,
+  Mic,
   Network,
   Plug,
   Settings,
@@ -38,6 +38,7 @@ interface NavItem {
 const MAIN: NavItem[] = [
   { id: 'home', label: 'Home', icon: House },
   { id: 'workspace', label: 'Workspace', icon: MessageSquareText },
+  { id: 'assistant', label: 'Assistant', icon: Mic },
   { id: 'images', label: 'Images', icon: ImageIcon },
   { id: 'projects', label: 'Projects', icon: FolderClosed },
   { id: 'agents', label: 'Agents', icon: Bot },
@@ -46,7 +47,6 @@ const MAIN: NavItem[] = [
   { id: 'resources', label: 'Resources', icon: ChartColumn },
   { id: 'tools', label: 'Tools', icon: Wrench },
   { id: 'history', label: 'History', icon: History },
-  { id: 'research', label: 'Research Lab', icon: FlaskConical },
   { id: 'settings', label: 'Settings', icon: Settings }
 ]
 

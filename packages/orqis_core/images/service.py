@@ -575,12 +575,12 @@ class ImageService:
                        extra: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         """Generate len(outputs) images (seeds seed, seed+1, …).
 
-        owner "page": a job from the Images page; refused while chat, a task or an experiment uses the GPU, and the
+        owner "page": a job from the Images page; refused while chat, a task or the assistant uses the GPU, and the
         image model stays warm for a while afterwards. Any other owner (an agent or chat calling the tool) gets the
         language models it had back afterwards.
         """
         if owner == "page" and self.gpu_busy_elsewhere():
-            raise ImageBusy("A chat reply, agent task or experiment is using the GPU. Wait for it to finish or stop it first.")
+            raise ImageBusy("A chat reply, agent task or assistant turn is using the GPU. Wait for it to finish or stop it first.")
         if self._jobs.locked():
             raise ImageBusy("Another image is being generated")
         spec, params = self.resolve_request(req)

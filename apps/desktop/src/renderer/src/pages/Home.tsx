@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowRight, ArrowUpRight, MessageSquareText, ChartColumn, CheckCircle2, CircleSlash, FileSearch, FlaskConical, FolderOpen, Sparkles, XCircle } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, MessageSquareText, ChartColumn, CheckCircle2, CircleSlash, FileSearch, Mic, FolderOpen, Sparkles, XCircle } from 'lucide-react'
 import { Badge, Button, Card, CardHeader, Page, inputCls } from '@/components/ui'
 import { Logo } from '@/components/Sidebar'
 import { HISTORY, MODELS } from '@/data/mock'
@@ -16,7 +16,7 @@ const QUICK = [
   { icon: ChartColumn, title: 'Analyse a spreadsheet', text: 'Find trends in a CSV or Excel file and chart them.', prompt: 'Analyse the attached spreadsheet, find the main trends and create charts' },
   { icon: FileSearch, title: 'Summarise documents', text: 'Read PDFs or Word files and write a summary.', prompt: 'Summarise the documents in my project folder into a one-page brief' },
   { icon: Sparkles, title: 'Write and run code', text: 'Generate a Python script and run it in the sandbox.', prompt: 'Write a Python script that cleans duplicate rows and plot the result' },
-  { icon: FlaskConical, title: 'Run a benchmark', text: 'Compare orchestration strategies in Research Lab.', page: 'research' as const }
+  { icon: Mic, title: 'Talk to your assistant', text: 'Start a local voice conversation and work hands-free.', page: 'assistant' as const }
 ]
 
 export function HomePage(): JSX.Element {

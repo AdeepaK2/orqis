@@ -1,7 +1,7 @@
 """Which resident models to unload when a step needs a model that doesn't fit.
 
 Policies are pure functions of the current state so they can be unit-tested and replayed
-in experiments:
+for model residency:
 
 - ``static``    keep only the model in use (unload everything else before each load)
 - ``lru``       unload the least recently used model first

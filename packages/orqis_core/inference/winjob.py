@@ -54,7 +54,7 @@ class _EXTENDED_LIMIT(ctypes.Structure):
 
 
 class KillOnCloseJob:
-    def __init__(self) -> None:
+    def __init__(self, *, allow_breakaway: bool = False) -> None:
         self._handle = None
         if sys.platform != "win32":
             return
@@ -67,7 +67,7 @@ class KillOnCloseJob:
             log.warning("CreateJobObject failed: %s", ctypes.get_last_error())
             return
         info = _EXTENDED_LIMIT()
-        info.BasicLimitInformation.LimitFlags = _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        info.BasicLimitInformation.LimitFlags = _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | (0x800 if allow_breakaway else 0)
         if not k32.SetInformationJobObject(handle, _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION, ctypes.byref(info), ctypes.sizeof(info)):
             log.warning("SetInformationJobObject failed: %s", ctypes.get_last_error())
             k32.CloseHandle(handle)
@@ -84,3 +84,8 @@ class KillOnCloseJob:
             return bool(self._k32.AssignProcessToJobObject(self._handle, proc))
         finally:
             self._k32.CloseHandle(proc)
+
+    def close(self) -> None:
+        if self._handle:
+            self._k32.CloseHandle(self._handle)
+            self._handle = None

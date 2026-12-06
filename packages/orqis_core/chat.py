@@ -31,7 +31,8 @@ log = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = (
     "You are Orqis, a helpful AI assistant. You run locally on this computer, so the conversation stays private "
-    "and nothing is sent to the internet. Answer clearly and concisely, and use Markdown for structure, tables and code."
+    "and model inference stays on this computer. Tools may access the internet when you request it. "
+    "Answer clearly and concisely, and use Markdown for structure, tables and code."
 )
 CHARS_PER_TOKEN = 3.5  # rough estimate for trimming history; milestone 5 uses the real tokenizer
 FLUSH_EVERY_S = 0.05

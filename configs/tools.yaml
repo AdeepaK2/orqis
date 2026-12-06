@@ -2,6 +2,8 @@
 # and take precedence over the permission/enabled defaults here.
 
 permissions:          # allow | ask | deny
+  browser: allow      # Assistant only; consequential/unknown interactions still ask
+  desktop: allow      # Assistant only; consequential/unknown interactions still ask
   fs.read: allow
   fs.write: ask
   fs.delete: ask      # always asks, whatever you choose: deleting is never silent

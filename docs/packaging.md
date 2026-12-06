@@ -8,11 +8,8 @@ The installer contains Orqis Studio and a self-contained Orqis Engine: Python pl
 ## Steps
 
 ```powershell
-# 1. Build the bundled engine into apps\desktop\build\engine (about 5 minutes the first time; downloads Python)
+# Build the engine, desktop bundles and installer (first run downloads Python and Electron).
 cd apps\desktop
-npm.cmd run build:engine
-
-# 2. Build the app and the installer into apps\desktop\dist
 npm.cmd run dist
 ```
 
@@ -20,28 +17,28 @@ npm.cmd run dist
 
 1. **Downloads Python** from nuget.org: the official python.org build, signed by the Python Software Foundation and relocatable. It includes `venv`, which the Python tool sandbox needs. By default it uses the same version as `.venv`; pass `-PythonVersion 3.14.6` to choose another.
 2. **Installs the engine's dependencies** from `pyproject.toml` into that Python. If `.venv` exists, they're pinned to the exact versions in it, which are the versions the tests ran against.
-3. **Copies the engine source**, keeping the repository layout: `packages/orqis_core`, `apps/api`, `configs`, and `experiments/benchmarks` and `experiments/ablation`.
+3. **Copies the engine source**, keeping the repository layout: `packages/orqis_core`, `apps/api`, `configs`, `LICENSE` and `NOTICE`.
 4. **Checks that the bundled engine imports.**
 
-`dist` runs `electron-vite build` and then electron-builder (pinned to 25.1.8, run through `npx`). electron-builder copies `build/engine` into the app's `resources/engine`.
+`dist` runs `build:engine`, `electron-vite build` and then electron-builder (pinned to 25.1.8,
+run through `npx`). electron-builder copies `build/engine` into the app's `resources/engine`.
+The engine is rebuilt on every packaging run so stale source cannot enter a new installer.
+Use `npm.cmd run build:engine` separately when you only need to inspect the engine bundle.
 
 ## How the installed app runs the engine
 
 When packaged, `src/main/index.ts` starts `resources\engine\python\python.exe -m uvicorn apps.api.main:app`, with:
 
 - `PYTHONPATH` set to the bundled source;
-- `ORQIS_DATA_DIR`, `ORQIS_MODELS_DIR` and `ORQIS_RESULTS_DIR` set to folders under `%APPDATA%\Orqis Studio`, so updating or uninstalling the app never deletes conversations, models or results;
+- `ORQIS_DATA_DIR` and `ORQIS_MODELS_DIR` set to folders under `%APPDATA%\Orqis Studio`, so updating or uninstalling the app never deletes conversations or models;
 - `ORQIS_VERSION` set to the app version.
 
 ## Output
 
-`dist\Orqis Studio Setup 0.1.0.exe` (about 105 MB; the bundled engine is 74 MB of it). `dist\win-unpacked` is the same app without the installer, which is handy for a quick test.
-
-When this was first built (2026-11-30), these checks passed:
-- the packaged app started its bundled engine in about 2 seconds;
-- the engine found the GPU and Ollama;
-- data and models went to `%APPDATA%\Orqis Studio`;
-- closing the app stopped both the engine and Orqis's Ollama server.
+`dist\Orqis Studio Setup <version>.exe` and `dist\win-unpacked` (the same app without
+the installer). Output size depends on the Python, Electron and dependency versions.
+The engine bundle includes `LICENSE` and `NOTICE`; research code and benchmark suites
+are excluded. Follow [the release checks](releasing.md) before distributing a new build.
 
 ## Notes
 

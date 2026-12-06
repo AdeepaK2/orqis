@@ -3,6 +3,10 @@ import { AlertCircle, CheckCircle2 } from 'lucide-react'
 import { ApprovalDialog } from '@/components/ApprovalDialog'
 import { Sidebar } from '@/components/Sidebar'
 import { TitleBar } from '@/components/TitleBar'
+import { AssistantOverlay } from '@/components/AssistantOverlay'
+import { AssistantPage } from '@/pages/Assistant'
+import { assistantAudio, assistantOverlay } from '@/lib/assistantAudio'
+import { useAssistant } from '@/store/assistant'
 import type { PageId } from '@/data/types'
 import { AgentsPage } from '@/pages/Agents'
 import { ComingSoonPage } from '@/pages/ComingSoon'
@@ -12,7 +16,6 @@ import { ImagesPage } from '@/pages/Images'
 import { ModelsPage } from '@/pages/Models'
 import { OrchestrationPage } from '@/pages/Orchestration'
 import { ProjectsPage } from '@/pages/Projects'
-import { ResearchLabPage } from '@/pages/ResearchLab'
 import { ResourcesPage } from '@/pages/Resources'
 import { SettingsPage } from '@/pages/Settings'
 import { ToolsPage } from '@/pages/Tools'
@@ -23,6 +26,7 @@ import { useResources } from '@/store/resources'
 import { useRun } from '@/store/run'
 
 const PAGES: Record<PageId, ComponentType> = {
+  assistant: AssistantPage,
   home: HomePage,
   workspace: WorkspacePage,
   projects: ProjectsPage,
@@ -33,7 +37,6 @@ const PAGES: Record<PageId, ComponentType> = {
   tools: ToolsPage,
   history: HistoryPage,
   settings: SettingsPage,
-  research: ResearchLabPage,
   images: ImagesPage,
   automations: ComingSoonPage,
   integrations: ComingSoonPage
@@ -68,7 +71,24 @@ function useThemeAttribute(): void {
 }
 
 export function App(): JSX.Element {
+  return assistantOverlay ? <AssistantOverlay /> : <StudioApp />
+}
+
+function StudioApp(): JSX.Element {
   useEffect(() => startEngineConnection(), [])
+  useEffect(() => {
+    const dispose = window.orqis?.assistant.onCommand(command => {
+      const assistant = useAssistant.getState()
+      if (command === 'stop') void assistant.stop()
+      else if (command === 'interrupt') void assistant.interrupt()
+      else if (command === 'mute') assistant.mute()
+      else if (command === 'toggle') {
+        if (assistant.status?.voice) void assistant.stop()
+        else { useApp.getState().setPage('assistant'); void assistant.startVoice() }
+      }
+    })
+    return () => { dispose?.(); assistantAudio.close() }
+  }, [])
   useSimulation()
   useThemeAttribute()
   const page = useApp((s) => s.page)
