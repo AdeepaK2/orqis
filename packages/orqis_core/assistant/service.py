@@ -466,11 +466,9 @@ class AssistantService:
             return
         turn_id = self.turn_id
         try:
-            plain = re.sub(r"```[\s\S]*?```", "Code is shown in the transcript.", text)
-            plain = re.sub(r"!?\[([^\]]+)\]\([^)]*\)", r"\1", plain)
-            plain = re.sub(r"[*_`#]", "", plain).strip()[:1200]
             audio = await self.speech.call(
-                "speak", {"text": plain, "voice": self.settings.voice, "speed": self.settings.speed}, timeout=90
+                "speak", {"text": text.strip()[:1200], "voice": self.settings.voice, "speed": self.settings.speed},
+                timeout=90,
             )
             if self.turn_id != turn_id or not self.audio_socket:
                 return

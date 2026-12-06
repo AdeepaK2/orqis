@@ -26,10 +26,16 @@ No cloud AI service or API key is used.
   two-word English wake phrase, and adjust sensitivity and speaking speed.
 
 English is supported first. Echo cancellation, noise suppression and voice activity detection are local.
+Speech recognition uses Whisper small.en with quantized CPU weights. It allows a one-second pause
+between words before ending a request. This prioritizes understanding over the faster base.en model;
+recognition can take a little longer. Existing installations need to run setup once to download the
+updated recognizer (about 375 MB); the other installed speech models are reused.
 Wake detection accepts common pronunciations of the product name. A local speech-recognition fallback
 checks speech for the wake phrase when the fast keyword detector misses it; speech without a matching
 prefix is discarded and cannot execute a request. Background audio is never saved or sent to a cloud service.
 The assistant uses text transcription and local speech synthesis, rather than a cloud speech-to-speech model.
+Spoken replies normalize English numbers, decimals, currency and percentages, and read math operators
+such as ×, ÷ and ≈ aloud. The transcript keeps the original numeric values and renders Markdown formatting.
 Headphones can help in noisy rooms. Voice approval is not speaker identification: an explicit nearby spoken
 response during the pending approval can approve it.
 

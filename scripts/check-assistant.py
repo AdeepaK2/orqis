@@ -18,6 +18,7 @@ import zlib
 from array import array
 
 from orqis_core.assistant.runtime import LocalRuntime, WorkerClient
+from orqis_core.assistant.speech_worker import ASR_MODEL
 from orqis_core.config import data_dir, load_hardware_config, models_dir
 from orqis_core.inference.base_provider import ChatParams
 from orqis_core.inference.ollama_provider import OllamaProvider
@@ -50,7 +51,10 @@ async def main():
     runtime = LocalRuntime(data, models, progress)
     if options.setup_speech:
         await runtime.setup()
+    if not options.skip_speech and not runtime.ready():
+        raise SystemExit("Speech runtime needs an update. Run this check with --setup-speech first.")
     if runtime.ready() and not options.skip_speech:
+        report["speech_recognition_model"] = f"whisper-{ASR_MODEL} (CPU int8)"
         events = []
 
         async def event(item):

@@ -1,4 +1,6 @@
 import { useEffect } from 'react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import { Mic, MicOff, Power, Square } from 'lucide-react'
 import { connectEvents } from '@/api/client'
 import { Button } from '@/components/ui'
@@ -31,7 +33,9 @@ export function AssistantOverlay(): JSX.Element {
         <pre className="mt-2 max-h-24 overflow-auto whitespace-pre-wrap text-[11px]">{approval.detail}</pre>
         <div className="mt-3 flex gap-2"><Button size="sm" onClick={() => void useTools.getState().answer(approval.id, false)}>Cancel</Button>
           <Button variant="primary" size="sm" onClick={() => void useTools.getState().answer(approval.id, true)}>Approve</Button></div></div> :
-        <p className="mt-3 whitespace-pre-wrap text-[13px] leading-relaxed">{last?.content || `Say “${s?.settings.wake_phrase || 'Hey Orquis'}”${!s || s.settings.wake_phrase.toLowerCase() === 'hey orquis' ? ' (hey or-kiss)' : ''}, or choose Talk now.`}</p>}
+        <div className="prose-chat mt-3 whitespace-pre-wrap break-words text-[13px]">
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>{last?.content || `Say “${s?.settings.wake_phrase || 'Hey Orquis'}”${!s || s.settings.wake_phrase.toLowerCase() === 'hey orquis' ? ' (hey or-kiss)' : ''}, or choose Talk now.`}</ReactMarkdown>
+        </div>}
       {s?.error && <p className="mt-2 text-xs text-danger" role="alert">{s.error}</p>}</div>
     <div className="flex flex-wrap gap-2 border-t border-line p-3"><Button icon={Mic} size="sm" variant="primary" disabled={!s?.voice || s.muted || s.state === 'awaiting'} onClick={() => void useAssistant.getState().listenNow()}>Talk now</Button>
       <Button icon={s?.muted ? Mic : MicOff} size="sm" onClick={() => useAssistant.getState().mute()}>{s?.muted ? 'Unmute' : 'Mute'}</Button>

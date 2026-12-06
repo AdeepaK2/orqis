@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import { ArrowUp, Check, Globe, Headphones, Mic, MicOff, Monitor, Plus, Power, Settings2, ShieldCheck, Square, Trash2, Volume2 } from 'lucide-react'
 import { api, BACKEND_URL } from '@/api/client'
 import { Badge, Button, Card, Field, Page, PageHeader, Toggle, inputCls } from '@/components/ui'
@@ -76,7 +78,9 @@ export function AssistantPage(): JSX.Element {
                 <p className="text-sm font-medium">What would you like a hand with?</p><p className="mx-auto mt-2 max-w-sm text-[13px] text-muted">Try “Summarize my current browser tab,” “Open Notepad,” or “Remember that I prefer short answers.”</p></div>}
               {s?.messages.map(m => <div key={m.id} className={cn('max-w-[94%] rounded-xl px-4 py-3', m.role === 'user' ? 'ml-auto bg-brand-soft' : 'border border-line bg-surface-2/40')}>
                 <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">{m.role === 'user' ? 'You' : 'Orqis'}</div>
-                <p className="whitespace-pre-wrap break-words text-[13.5px] leading-relaxed">{m.content || (m.status === 'streaming' ? 'Thinking…' : '')}</p>
+                {m.role === 'assistant' ? <div className="prose-chat whitespace-pre-wrap break-words text-[13.5px]">
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content || (m.status === 'streaming' ? 'Thinking…' : '')}</ReactMarkdown>
+                </div> : <p className="whitespace-pre-wrap break-words text-[13.5px] leading-relaxed">{m.content}</p>}
                 {!!m.tool_calls?.length && <ToolCalls calls={m.tool_calls} messageId={m.id} />}
                 {m.error && <p className="mt-2 text-xs text-danger" role="alert">{m.error}</p>}
                 {m.status === 'cancelled' && <p className="mt-2 text-xs text-muted">Stopped. Completed actions remain in the activity log.</p>}

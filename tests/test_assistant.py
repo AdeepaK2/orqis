@@ -8,8 +8,9 @@ from array import array
 
 import pytest
 from fastapi.testclient import TestClient
+from orqis_core.assistant.runtime import ASR_FILES, ASR_FOLDER, ASSETS, LocalRuntime
 from orqis_core.assistant.settings import AssistantSettings
-from orqis_core.assistant.speech_worker import clean_transcript, strip_wake_phrase
+from orqis_core.assistant.speech_worker import ASR_MODEL, TTS_RULES, clean_transcript, spoken_text, strip_wake_phrase
 from orqis_core.assistant.tools import needs_approval
 from orqis_core.chat import ChatBusy
 from orqis_core.engine import Engine
@@ -24,6 +25,90 @@ from tests.conftest import FakeProvider
 
 H = {"X-Orqis-Client": "test"}
 ORIGIN = {"origin": "chrome-extension://" + "a" * 32}
+
+
+def test_speech_upgrade_requires_the_new_model_and_a_validated_runtime(tmp_path):
+    runtime = LocalRuntime(tmp_path / "data", tmp_path / "models", lambda *_: None)
+    runtime.python.parent.mkdir(parents=True)
+    runtime.python.write_bytes(b"python")
+    marker = runtime.root / "ready.json"
+    marker.write_text(json.dumps({"python": "3.12.10"}))
+    assert not runtime.ready()  # An older installation must offer setup again.
+    folder = runtime.assets / ASR_FOLDER
+    folder.mkdir(parents=True)
+    for name in ASR_FILES:
+        (folder / name).write_bytes(b"model")
+    assert not runtime.ready()  # Downloads alone do not mean the worker was validated.
+    marker.write_text(json.dumps({"asr_model": ASR_MODEL, "tts_rules": TTS_RULES}))
+    assert not runtime.ready()
+    rules = runtime.assets / TTS_RULES
+    rules.parent.mkdir()
+    rules.write_bytes(b"rules")
+    assert runtime.ready()
+    rules.write_bytes(b"")
+    assert not runtime.ready()
+    rules.write_bytes(b"rules")
+    (folder / ASR_FILES[0]).write_bytes(b"")
+    assert not runtime.ready()
+    (folder / ASR_FILES[0]).unlink()
+    assert not runtime.ready()
+    marker.write_text("invalid json")
+    assert not runtime.ready()
+
+
+async def test_speech_upgrade_resumes_missing_files_and_reuses_other_models(tmp_path, monkeypatch):
+    runtime = LocalRuntime(tmp_path / "data", tmp_path / "models", lambda *_: None)
+    runtime.python.parent.mkdir(parents=True)
+    runtime.python.write_bytes(b"python")
+    for _, name in ASSETS.values():
+        destination = runtime.assets / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        if name.endswith(".onnx"):
+            destination.write_bytes(b"existing")
+        else:
+            destination.mkdir()
+    (runtime.assets / TTS_RULES).write_bytes(b"")
+    folder = runtime.assets / ASR_FOLDER
+    folder.mkdir()
+    (folder / ASR_FILES[0]).write_bytes(b"existing encoder")
+    (folder / ASR_FILES[1]).write_bytes(b"")
+    downloads, commands = [], []
+
+    async def download(url, destination):
+        downloads.append(destination.name)
+        destination.write_bytes(b"downloaded")
+
+    async def command(*args, **kwargs):
+        commands.append(args)
+
+    def unpack(archive, target):
+        assert archive.name == "english-tn.tar.bz2"
+        (target / TTS_RULES).write_bytes(b"rules")
+
+    monkeypatch.setattr("orqis_core.assistant.runtime.sys.platform", "win32")
+    monkeypatch.setattr(runtime, "download", download)
+    monkeypatch.setattr(runtime, "command", command)
+    monkeypatch.setattr("orqis_core.assistant.runtime.safe_unpack", unpack)
+    await runtime.setup()
+    assert downloads == ["english-tn.tar.bz2", *ASR_FILES[1:]]
+    assert (folder / ASR_FILES[0]).read_bytes() == b"existing encoder"
+    assert any("--check" in args and str(runtime.assets) in args for args in commands)
+    assert runtime.ready()
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("220 × 3 = 660", "220 times 3 = 660"),
+    ("660 ÷ 4.10 ≈ **160.9756**", "660 divided by 4.10 is approximately 160.9756"),
+    ("The result is approximately **160.98**.", "The result is approximately 160.98."),
+    ("2 * 3 * 4 = 24", "2 * 3 * 4 = 24"),
+    ("**2** * **3** = **6**", "2 * 3 = 6"),
+    ("### Total\n- **$1,234.50**, up 15%.", "Total $1,234.50, up 15%."),
+    ("The temperature is −4.5 degrees.", "The temperature is minus 4.5 degrees."),
+    ("*See* [the answer](https://example.com).", "See the answer."),
+    ("```python\nanswer = 220 * 3\n```", "Code is shown in the transcript."),
+])
+def test_spoken_math_preserves_values_and_names_operators(text, expected):
+    assert spoken_text(text) == expected
 
 
 @pytest.mark.parametrize(

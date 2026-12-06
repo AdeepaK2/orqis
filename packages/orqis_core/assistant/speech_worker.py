@@ -13,6 +13,28 @@ import time
 import wave
 from pathlib import Path
 
+# Also used by the installer; this worker runs as a standalone isolated script.
+ASR_MODEL = "small.en"
+TTS_RULES = "english-tn/english_tn.fst"
+
+
+def spoken_text(text: str) -> str:
+    """Remove display formatting and name math symbols before English number normalization."""
+    text = re.sub(r"```[\s\S]*?```", "Code is shown in the transcript.", text)
+    text = re.sub(r"!?\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"\*\*(.+?)\*\*|__(.+?)__", lambda m: m[1] or m[2], text, flags=re.DOTALL)
+    text = re.sub(r"(?<!\w)([*_])(?=\S)(.+?)(?<=\S)\1(?!\w)", r"\2", text)
+    text = re.sub(r"(?m)^\s*(?:#{1,6}\s+|[-*+]\s+)", "", text)
+    text = text.replace("`", "")
+    symbols = {
+        "×": " times ", "·": " times ", "÷": " divided by ", "≈": " is approximately ",
+        "−": " minus ", "≤": " is less than or equal to ", "≥": " is greater than or equal to ",
+        "≠": " is not equal to ",
+    }
+    text = text.translate(str.maketrans(symbols))
+    text = re.sub(r"\bOrq(?:ui|i)s\b", "or kiss", text, flags=re.IGNORECASE)
+    return re.sub(r"\s+", " ", text).strip()
+
 
 def clean_transcript(text: str) -> str:
     """Discard Whisper's repetitive filler hallucinations on silence and synthetic noise."""
@@ -54,7 +76,7 @@ def main() -> None:
 
     root = Path(sys.argv[-1])
     kws_dir = root / "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
-    asr_dir = root / "sherpa-onnx-whisper-base.en"
+    asr_dir = root / f"sherpa-onnx-whisper-{ASR_MODEL}"
     tts_dir = root / "kokoro-multi-lang-v1_0"
 
     def model(folder, pattern):
@@ -64,7 +86,7 @@ def main() -> None:
     recognizer = sherpa.OfflineRecognizer.from_whisper(
         encoder=model(asr_dir, "*encoder*.onnx"),
         decoder=model(asr_dir, "*decoder*.onnx"),
-        tokens=str(asr_dir / "base.en-tokens.txt"),
+        tokens=str(asr_dir / f"{ASR_MODEL}-tokens.txt"),
         language="en",
         task="transcribe",
         num_threads=4,
@@ -81,12 +103,14 @@ def main() -> None:
             num_threads=3,
             provider="cpu",
         ),
+        rule_fsts=str(root / TTS_RULES),
         max_num_sentences=1,
     )
     tts = sherpa.OfflineTts(config)
     vad_config = sherpa.VadModelConfig()
     vad_config.silero_vad.model = str(root / "silero_vad.onnx")
-    vad_config.silero_vad.min_silence_duration = 0.7
+    # Allow a short thinking pause without splitting one request into two turns.
+    vad_config.silero_vad.min_silence_duration = 1.0
     vad_config.silero_vad.min_speech_duration = 0.25
     vad_config.silero_vad.max_speech_duration = 30
     vad_config.sample_rate = 16000
@@ -164,7 +188,7 @@ def main() -> None:
 
     def speak(item):
         try:
-            spoken = re.sub(r"\bOrq(?:ui|i)s\b", "or kiss", item["text"][:1600], flags=re.IGNORECASE)
+            spoken = spoken_text(item["text"][:1600])
             audio = tts.generate(spoken, sid=int(item.get("voice", 3)), speed=float(item.get("speed", 1)))
             pcm = (np.clip(audio.samples, -1, 1) * 32767).astype("<i2").tobytes()
             output = io.BytesIO()

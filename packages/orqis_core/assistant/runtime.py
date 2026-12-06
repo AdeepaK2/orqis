@@ -17,6 +17,7 @@ from typing import Any
 
 import httpx
 
+from orqis_core.assistant.speech_worker import ASR_MODEL, TTS_RULES
 from orqis_core.inference.winjob import KillOnCloseJob
 
 HERE = Path(__file__).parent
@@ -28,10 +29,17 @@ ASSETS = {
         f"{RELEASE}/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2",
         "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01",
     ),
-    "asr": (f"{RELEASE}/asr-models/sherpa-onnx-whisper-base.en.tar.bz2", "sherpa-onnx-whisper-base.en"),
     "tts": (f"{RELEASE}/tts-models/kokoro-multi-lang-v1_0.tar.bz2", "kokoro-multi-lang-v1_0"),
+    "tts_rules": (f"{RELEASE}/tts-models/english-tn.tar.bz2", "english-tn"),
     "vad": (f"{RELEASE}/asr-models/silero_vad.onnx", "silero_vad.onnx"),
 }
+ASR_FOLDER = f"sherpa-onnx-whisper-{ASR_MODEL}"
+ASR_FILES = tuple(f"{ASR_MODEL}-{suffix}" for suffix in ("encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt"))
+# Download only the CPU models we use, rather than also fetching the full-precision weights.
+ASR_SOURCE = (
+    "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-small.en"
+    "/resolve/d9533f69affd85061aee349af7fea5cb2996dbbe"
+)
 
 
 def safe_unpack(archive: Path, target: Path) -> None:
@@ -60,7 +68,23 @@ class LocalRuntime:
         self.emit = emit
 
     def ready(self) -> bool:
-        return self.python.is_file() and (self.root / "ready.json").is_file()
+        try:
+            marker = json.loads((self.root / "ready.json").read_text(encoding="utf-8"))
+            return (
+                self.python.is_file()
+                and isinstance(marker, dict)
+                and marker.get("asr_model") == ASR_MODEL
+                and marker.get("tts_rules") == TTS_RULES
+                and (self.assets / TTS_RULES).is_file()
+                and (self.assets / TTS_RULES).stat().st_size > 0
+                and all(
+                    (self.assets / ASR_FOLDER / name).is_file()
+                    and (self.assets / ASR_FOLDER / name).stat().st_size > 0
+                    for name in ASR_FILES
+                )
+            )
+        except (OSError, ValueError):
+            return False
 
     async def download(self, url: str, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -104,7 +128,11 @@ class LocalRuntime:
         )
         for url, folder in ASSETS.values():
             destination = self.assets / folder
-            if destination.exists():
+            if destination.exists() and not (
+                folder == "english-tn" and (
+                    not (self.assets / TTS_RULES).is_file() or (self.assets / TTS_RULES).stat().st_size == 0
+                )
+            ):
                 continue
             if folder.endswith(".onnx"):
                 await self.download(url, destination)
@@ -112,10 +140,16 @@ class LocalRuntime:
                 archive = self.assets / (folder + ".tar.bz2")
                 await self.download(url, archive)
                 await asyncio.to_thread(safe_unpack, archive, self.assets)
+        for name in ASR_FILES:
+            destination = self.assets / ASR_FOLDER / name
+            if not destination.is_file() or destination.stat().st_size == 0:
+                await self.download(f"{ASR_SOURCE}/{name}", destination)
         await self.command("-I", str(HERE / "speech_worker.py"), "--check", str(self.assets), timeout=120)
         await self.command("-I", str(HERE / "desktop_worker.py"), "--check", timeout=30)
         (self.root / "ready.json").write_text(
-            json.dumps({"python": PYTHON_VERSION, "packages": PACKAGES}), encoding="utf-8"
+            json.dumps({
+                "python": PYTHON_VERSION, "packages": PACKAGES, "asr_model": ASR_MODEL, "tts_rules": TTS_RULES,
+            }), encoding="utf-8"
         )
 
     async def command(self, *args: str, timeout: float) -> None:

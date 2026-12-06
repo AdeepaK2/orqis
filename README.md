@@ -54,6 +54,14 @@ How the pieces fit together is in [docs/architecture.md](docs/architecture.md). 
 | Local image generation | ✅ Done (SD-Turbo on ONNX Runtime + DirectML) |
 | Windows installer | ✅ Done: unsigned NSIS installer with its own Python ([docs/packaging.md](docs/packaging.md)) |
 
+## Personal assistant
+
+The **Assistant** page adds local English voice conversations, **Hey Orquis** wake activation, Windows
+accessibility and visual controls, and an extension for your existing Chrome or Edge tabs. It supports
+spoken approvals, a floating panel, interruption, saved conversations and local preference learning.
+Choose **Set up assistant** once, then **Start listening**. See [the assistant guide](docs/assistant.md)
+for setup, browser pairing, shortcuts, capabilities and verification.
+
 ## Chat
 
 In the Workspace, **Chat** mode talks to your local models:
