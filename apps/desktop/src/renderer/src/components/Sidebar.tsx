@@ -3,7 +3,6 @@ import {
   Box,
   CalendarClock,
   ChartColumn,
-  FlaskConical,
   FolderClosed,
   History,
   House,
@@ -48,7 +47,6 @@ const MAIN: NavItem[] = [
   { id: 'resources', label: 'Resources', icon: ChartColumn },
   { id: 'tools', label: 'Tools', icon: Wrench },
   { id: 'history', label: 'History', icon: History },
-  { id: 'research', label: 'Research Lab', icon: FlaskConical },
   { id: 'settings', label: 'Settings', icon: Settings }
 ]
 

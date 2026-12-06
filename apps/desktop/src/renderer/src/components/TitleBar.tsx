@@ -18,7 +18,6 @@ const NAMES: Record<PageId, string> = {
   tools: 'Tools',
   history: 'History',
   settings: 'Settings',
-  research: 'Research Lab',
   images: 'Images',
   automations: 'Automations',
   integrations: 'Integrations'

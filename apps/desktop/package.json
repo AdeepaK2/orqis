@@ -3,6 +3,11 @@
   "productName": "Orqis Studio",
   "version": "0.1.0",
   "private": true,
+  "license": "Apache-2.0",
+  "repository": "github:AdeepaK2/orquis",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "description": "Orqis Studio — local multi-agent AI workspace",
   "main": "out/main/index.js",
   "scripts": {
@@ -10,8 +15,10 @@
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --test ../../tests/assistant_frontend.test.cjs",
+    "test:smoke": "node ../../tests/desktop_smoke.cjs",
     "build:engine": "powershell -NoProfile -ExecutionPolicy Bypass -File ../../scripts/build-engine.ps1",
-    "dist": "electron-vite build && npx --yes electron-builder@25.1.8 --win"
+    "dist": "npm run build:engine && electron-vite build && npx --yes electron-builder@25.1.8 --win"
   },
   "build": {
     "appId": "app.orqis.studio",
@@ -25,7 +32,13 @@
       "package.json"
     ],
     "extraResources": [
-      { "from": "../browser-extension", "to": "browser-extension", "filter": ["**/*"] },
+      {
+        "from": "../browser-extension",
+        "to": "browser-extension",
+        "filter": [
+          "**/*"
+        ]
+      },
       {
         "from": "build/engine",
         "to": "engine",
@@ -58,20 +71,20 @@
     "@types/node": "22.9.0",
     "@types/react": "18.3.12",
     "@types/react-dom": "18.3.1",
-    "@vitejs/plugin-react": "4.3.3",
+    "@vitejs/plugin-react": "4.7.0",
     "autoprefixer": "10.4.20",
-    "electron": "33.2.0",
-    "electron-vite": "2.3.0",
-    "postcss": "8.4.47",
+    "electron": "45.6.1",
+    "electron-vite": "6.0.0",
+    "postcss": "8.5.34",
     "tailwindcss": "3.4.14",
     "typescript": "5.6.3",
-    "vite": "5.4.10"
+    "vite": "6.4.6"
   },
   "allowScripts": {
-    "electron@33.2.0": true,
-    "esbuild@0.21.5": true
+    "electron@45.6.1": true,
+    "esbuild@0.25.12": true
   },
   "overrides": {
-    "rollup": "npm:@rollup/wasm-node@4.24.4"
+    "rollup": "npm:@rollup/wasm-node@4.70.0"
   }
 }

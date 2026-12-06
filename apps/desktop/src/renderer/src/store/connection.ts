@@ -2,7 +2,6 @@ import { create } from 'zustand'
 import { connectEvents, type SystemInfo } from '@/api/client'
 import { useApp } from './app'
 import { useChat } from './chat'
-import { useLab } from './lab'
 import { refreshAgents } from './liveAgents'
 import { onRunEvent, resetForLive } from './liveRuns'
 import { useModels } from './models'
@@ -57,7 +56,6 @@ export function startEngineConnection(): () => void {
           void useTools.getState().refresh()
           void useTools.getState().refreshActivity()
           void refreshAgents()
-          void useLab.getState().refresh()
           void useProjects.getState().refresh()
           void useImages.getState().refresh()
           void useAssistant.getState().refresh()
@@ -82,7 +80,6 @@ export function startEngineConnection(): () => void {
           else if (e.type === 'projects.changed') void useProjects.getState().refresh()
           else if (e.type === 'settings.changed') useEngineSettings.getState().ingest(e.data as EngineSettings)
           else if (/^(tools?|approval)\./.test(e.type)) useTools.getState().onEvent(e.type, e.data)
-          else if (e.type.startsWith('experiment.')) useLab.getState().onEvent(e.type, e.data)
           else if (/^images?\./.test(e.type)) useImages.getState().onEvent(e.type, e.data)
       }
     }

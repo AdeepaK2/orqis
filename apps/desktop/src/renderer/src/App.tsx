@@ -16,7 +16,6 @@ import { ImagesPage } from '@/pages/Images'
 import { ModelsPage } from '@/pages/Models'
 import { OrchestrationPage } from '@/pages/Orchestration'
 import { ProjectsPage } from '@/pages/Projects'
-import { ResearchLabPage } from '@/pages/ResearchLab'
 import { ResourcesPage } from '@/pages/Resources'
 import { SettingsPage } from '@/pages/Settings'
 import { ToolsPage } from '@/pages/Tools'
@@ -38,7 +37,6 @@ const PAGES: Record<PageId, ComponentType> = {
   tools: ToolsPage,
   history: HistoryPage,
   settings: SettingsPage,
-  research: ResearchLabPage,
   images: ImagesPage,
   automations: ComingSoonPage,
   integrations: ComingSoonPage

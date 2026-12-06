@@ -9,11 +9,10 @@
     packages/       orqis_core source
     apps/api/       the FastAPI app
     configs/        default YAML configs
-    experiments/    benchmark suites and ablation configs (results are written to the user's app-data folder)
 
   electron-builder copies this folder to resources/engine. The engine keeps the repository layout,
-  so its read-only paths resolve unchanged; the app points the writable ones (data, models,
-  experiment results) at %APPDATA%\Orqis Studio.
+  so its read-only paths resolve unchanged; the app points writable data and models
+  at %APPDATA%\Orqis Studio.
 
 .PARAMETER PythonVersion
   Python version to bundle (a version published as the "python" package on nuget.org).
@@ -32,6 +31,16 @@ $ProgressPreference = "SilentlyContinue"  # Invoke-WebRequest is very slow with 
 $repo = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $out = Join-Path $repo "apps\desktop\build\engine"
 $cache = Join-Path $repo "apps\desktop\build\.cache"
+
+function Assert-BuildPath([string]$Path, [string]$Parent) {
+    $absolute = [IO.Path]::GetFullPath($Path)
+    $prefix = [IO.Path]::GetFullPath($Parent).TrimEnd([char[]]"\/") + [IO.Path]::DirectorySeparatorChar
+    if (-not $absolute.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Build path escaped its expected directory: $absolute"
+    }
+}
+Assert-BuildPath $out (Join-Path $repo "apps\desktop\build")
+Assert-BuildPath $cache (Join-Path $repo "apps\desktop\build")
 
 if (-not $PythonVersion) {
     $cfg = Join-Path $repo ".venv\pyvenv.cfg"
@@ -57,6 +66,7 @@ if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force $out | Out-Null
 
 $unpacked = Join-Path $cache "python-$PythonVersion"
+Assert-BuildPath $unpacked $cache
 if (-not (Test-Path (Join-Path $unpacked "tools\python.exe"))) {
     if (Test-Path $unpacked) { Remove-Item -Recurse -Force $unpacked }
     # .nupkg is a zip; Expand-Archive insists on the extension.
@@ -101,9 +111,8 @@ function Copy-Source([string]$from, [string]$to) {
 Copy-Source "packages\orqis_core" "packages\orqis_core"
 Copy-Source "apps\api" "apps\api"
 Copy-Source "configs" "configs"
-Copy-Source "experiments\benchmarks" "experiments\benchmarks"
-Copy-Source "experiments\ablation" "experiments\ablation"
 Copy-Item (Join-Path $repo "LICENSE") $out
+Copy-Item (Join-Path $repo "NOTICE") $out
 
 # ---- 4. Check that it starts -------------------------------------------------------------------
 $env:PYTHONPATH = "$(Join-Path $out 'packages');$out"

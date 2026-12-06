@@ -62,7 +62,6 @@ function engineLaunch(): EngineLaunch | null {
         PYTHONUTF8: '1',
         ORQIS_DATA_DIR: join(userData, 'data'),
         ORQIS_MODELS_DIR: join(userData, 'models'),
-        ORQIS_RESULTS_DIR: join(userData, 'experiments'),
         ORQIS_VERSION: app.getVersion()
       }
     }

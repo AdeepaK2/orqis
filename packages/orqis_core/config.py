@@ -6,7 +6,6 @@ installed app does (it puts them in the user's app-data folder):
 
 - ``ORQIS_DATA_DIR``: database, settings, snapshots, sandbox venv (default ``.orqis/``)
 - ``ORQIS_MODELS_DIR``: GGUF weights (default ``models/``)
-- ``ORQIS_RESULTS_DIR``: experiment results (default ``experiments/results/``)
 """
 
 from __future__ import annotations
@@ -36,10 +35,6 @@ def models_dir() -> Path:
     path = Path(os.environ.get("ORQIS_MODELS_DIR", REPO_ROOT / "models"))
     path.mkdir(parents=True, exist_ok=True)
     return path
-
-
-def results_dir() -> Path:
-    return Path(os.environ.get("ORQIS_RESULTS_DIR", REPO_ROOT / "experiments" / "results"))
 
 
 def load_yaml(name: str) -> dict[str, Any]:

@@ -43,18 +43,16 @@ async def list_models(request: Request) -> dict:
     }
 
 
-def _not_during_experiment(eng: Engine) -> None:
+def _require_idle_assistant(eng: Engine) -> None:
     if eng.assistant.active:
         raise HTTPException(409, "An assistant turn is active; stop it before managing models.")
-    if eng.experiments.active:
-        raise HTTPException(409, "An experiment is running in the Research Lab; models are managed by it until it finishes.")
 
 
 @router.post("/models/{model_id}/load")
 async def load(model_id: str, request: Request) -> dict:
     eng = engine(request)
     _record_or_404(eng, model_id)
-    _not_during_experiment(eng)
+    _require_idle_assistant(eng)
     try:
         load_s = await eng.manager.load(model_id)
     except BudgetError as e:
@@ -68,7 +66,7 @@ async def load(model_id: str, request: Request) -> dict:
 async def unload(model_id: str, request: Request) -> dict:
     eng = engine(request)
     _record_or_404(eng, model_id)
-    _not_during_experiment(eng)
+    _require_idle_assistant(eng)
     await eng.manager.unload(model_id)
     return {"id": model_id}
 
@@ -77,7 +75,7 @@ async def unload(model_id: str, request: Request) -> dict:
 async def profile(model_id: str, request: Request) -> dict:
     """Starts profiling in the background; results arrive as a ``model.profile`` event."""
     eng = engine(request)
-    _not_during_experiment(eng)
+    _require_idle_assistant(eng)
     rec = _record_or_404(eng, model_id)
     if not rec.installed:
         raise HTTPException(409, f"{rec.spec.name} isn't downloaded yet")

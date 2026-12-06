@@ -7,7 +7,7 @@ const CONTENT = {
     icon: CalendarClock,
     title: 'Automations',
     subtitle: 'Scheduled tasks and reusable workflows.',
-    items: ['Run a saved workflow every morning', 'Watch a folder and process new files', 'Re-run a benchmark nightly and email the results to yourself']
+    items: ['Run a saved workflow every morning', 'Watch a folder and process new files', 'Prepare a weekly summary of your project']
   },
   integrations: {
     icon: Plug,

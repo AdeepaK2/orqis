@@ -152,7 +152,6 @@ class AssistantService:
         return bool(
             e.chat.active
             or e.orchestrator.active
-            or e.experiments.active
             or e.images.active
             or any(e.profiler.busy(r.id) for r in e.registry.list())
         )

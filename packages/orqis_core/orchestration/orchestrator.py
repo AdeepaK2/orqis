@@ -70,7 +70,7 @@ class OrchestrationConfig:
     residency_policy: str = "lru"     # static | lru | workflow
     preload: bool = True              # load the next step's model during this step when both fit
     allow_downgrade: bool = False     # adaptive router may use a weaker model than the agent's own
-    seed: int | None = None           # sampling seed for every model call (experiments)
+    seed: int | None = None           # sampling seed for every model call
     max_plan_steps: int = 6
     step_tool_rounds: int = 6
     step_max_tokens: int = 2048

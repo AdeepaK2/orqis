@@ -22,7 +22,7 @@ Orqis Studio (apps/desktop)                 Orqis Engine (apps/api + packages/or
 
 | Module | Role |
 |---|---|
-| `engine.py` | Builds every component and controls the order they start and stop. Only one GPU job runs at a time: a chat reply, an agent run or an experiment. |
+| `engine.py` | Builds every component and controls the order they start and stop. Only one GPU job runs at a time: a chat reply, an agent run, an assistant turn or an image job. |
 | `settings.py` | Changes made on the Settings page (VRAM/RAM budgets, threads, batch size, GPU layers, flash attention). Saved in `.orqis/settings.json` and applied on top of `configs/*.yaml`. |
 | `resources/` | Hardware monitor (psutil + NVML), model manager (load/unload within the VRAM budget), profiler and residency policies (workflow-aware, LRU, static). |
 | `inference/` | Providers: Ollama (Orqis runs its own server on port 11500) or one `llama-server` per model. |
@@ -33,7 +33,7 @@ Orqis Studio (apps/desktop)                 Orqis Engine (apps/api + packages/or
 | `context/` | What each agent sees: its role, the task, the outputs of the steps it depends on and the project's instructions and memory, trimmed to fit the context window. |
 | `tools/` | Tools for files, Python and the shell, with the folder guard, approvals and snapshots. |
 | `history/` | SQLite store: conversations, messages, runs and projects. |
-| `bench/` | Benchmark runner, automatic checks, statistics and reports (Research Lab). |
+| `assistant/` | Voice sessions, browser pairing, desktop controls, approvals and local assistant preferences. |
 | `images/` | Image generation. `service.py` runs the worker process, setup, downloads, GPU handover and the gallery. `worker.py` runs inside `.orqis/image-venv`: ONNX Runtime + DirectML, a CLIP tokenizer and an Euler sampler, with no torch. |
 
 ## Projects
@@ -48,7 +48,7 @@ A project is a row in the `projects` table: name, optional folder, description, 
 
 ## Image generation and the GPU
 
-Image jobs share the GPU with the language models. Only one runs at a time, under the same rule as chat, agent runs and experiments.
+Image jobs share the GPU with the language models. Only one runs at a time, under the same rule as chat, agent runs and assistant turns.
 
 - **Starting a job:** `ImageService.generate` unloads every resident language model first.
 - **When chat or an agent asked for the image** (the `generate_image` tool), the job releases the image model at the end and reloads the language models it unloaded, so the agent's turn continues.
@@ -66,7 +66,6 @@ The worker is a child process attached to the same kill-on-close job object as t
 | GGUF model files | `models/` | `%APPDATA%\Orqis Studio\models` | `ORQIS_MODELS_DIR` |
 | Image models (ONNX) | `models/images/<id>` | `%APPDATA%\Orqis Studio\models\images` | `ORQIS_MODELS_DIR` |
 | Image runtime, gallery index | `.orqis/image-venv`, `.orqis/images/gallery.jsonl` | under `data` | `ORQIS_DATA_DIR` |
-| Experiment results | `experiments/results/` | `%APPDATA%\Orqis Studio\experiments` | `ORQIS_RESULTS_DIR` |
 | Default configs | `configs/` | `resources/engine/configs` | `ORQIS_CONFIG_DIR` |
 
 ## API
@@ -86,7 +85,6 @@ All routes are under `/api`. State-changing requests must send the `X-Orqis-Clie
 | Routing | `GET/DELETE /routing/stats` |
 | Tools | `GET /tools`, `/tools/activity`, `/tools/file`; `PUT /tools/groups/{id}`, `/tools/settings`; `POST/DELETE /tools/roots`; `POST /tools/run`, `/tools/sandbox/setup`, `/tools/snapshots/restore`; `GET /approvals`, `POST /approvals/{id}` |
 | Images | `GET /images`; `POST /images/setup`; `POST/DELETE /images/models/{id}/download`; `DELETE /images/models/{id}`; `POST /images/generate` (202), `/images/cancel`; `GET /images/gallery?project=` |
-| Experiments | under `/api/experiments`: configs, suites, preview, start/stop, status, runs and their exports and traces |
 
 `POST /chat` and `POST /runs` take an optional `project_id`. It is used only when the request starts a new conversation; an existing conversation keeps its project.
 
@@ -102,7 +100,7 @@ The first message is `hello` (version, system info, recent resource samples). Th
 | `run.` / `step.` / `route.` | `run.created`, `planned`, `status`, `log`, `done`; `step.status`, `delta`, `tool`; `route.decided` |
 | `tool.` / `tools.` / `approval.` | `tool.activity`; `tools.changed`, `sandbox`; `approval.requested`, `resolved` |
 | `image.` / `images.` | `image.started`, `progress`, `created`, `done`; `images.setup`, `download`, `changed` |
-| other | `agents.changed`, `projects.changed`, `settings.changed`, `experiment.started`, `trial`, `finished` |
+| other | `agents.changed`, `projects.changed`, `settings.changed` |
 
 ## Demo mode
 
