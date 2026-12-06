@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from orqis_core.agents.base_agent import AgentStore
+from orqis_core.assistant.service import AssistantService
 from orqis_core.bench.service import ExperimentService
 from orqis_core.chat import ChatService
 from orqis_core.config import HardwareConfig, data_dir, load_hardware_config
@@ -79,15 +80,16 @@ class Engine:
         self.manager.before_load = self.images.before_llm_load
         self.manager.external_vram_gb = self.images.resident_vram_gb
         self.tools.images = self.images
+        self.assistant = AssistantService(self)
         # One GPU: a chat reply, an agent task, an image from the Images page and an experiment can't run at the same
         # time. (Images an agent or chat asks for run inside that agent's turn.)
         def page_image() -> bool:
             return self.images.active is not None and self.images.active.get("owner") == "page"
 
-        self.chat.gpu_busy_elsewhere = lambda: self.orchestrator.active is not None or self.experiments.active or page_image()
-        self.orchestrator.gpu_busy_elsewhere = lambda: self.chat.active is not None or self.experiments.active or page_image()
+        self.chat.gpu_busy_elsewhere = lambda: self.orchestrator.active is not None or self.experiments.active or page_image() or self.assistant.active
+        self.orchestrator.gpu_busy_elsewhere = lambda: self.chat.active is not None or self.experiments.active or page_image() or self.assistant.active
         self.images.gpu_busy_elsewhere = lambda: (self.chat.active is not None or self.orchestrator.active is not None
-                                                  or self.experiments.active)
+                                                  or self.experiments.active or self.assistant.active)
         self.runtime_version: str | None = None
 
     @classmethod
@@ -147,6 +149,7 @@ class Engine:
         return f"{self.provider.name.lower()}-{self.runtime_version}" if self.runtime_version else self.provider.name.lower()
 
     async def stop(self) -> None:
+        await self.assistant.shutdown()
         await self.experiments.shutdown()
         await self.images.shutdown()
         await self.orchestrator.shutdown()
@@ -157,6 +160,8 @@ class Engine:
         self.history.close()
 
     def kill_sync(self) -> None:
+        self.assistant.speech.job.close()
+        self.assistant.desktop.job.close()
         self.provider.kill_all_sync()
 
     # ---- views for the API -------------------------------------------------------------

@@ -44,6 +44,8 @@ async def list_models(request: Request) -> dict:
 
 
 def _not_during_experiment(eng: Engine) -> None:
+    if eng.assistant.active:
+        raise HTTPException(409, "An assistant turn is active; stop it before managing models.")
     if eng.experiments.active:
         raise HTTPException(409, "An experiment is running in the Research Lab; models are managed by it until it finishes.")
 
@@ -75,6 +77,7 @@ async def unload(model_id: str, request: Request) -> dict:
 async def profile(model_id: str, request: Request) -> dict:
     """Starts profiling in the background; results arrive as a ``model.profile`` event."""
     eng = engine(request)
+    _not_during_experiment(eng)
     rec = _record_or_404(eng, model_id)
     if not rec.installed:
         raise HTTPException(409, f"{rec.spec.name} isn't downloaded yet")

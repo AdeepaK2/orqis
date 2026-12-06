@@ -1,4 +1,5 @@
 export type PageId =
+  | 'assistant'
   | 'home'
   | 'workspace'
   | 'projects'

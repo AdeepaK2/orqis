@@ -25,6 +25,7 @@
       "package.json"
     ],
     "extraResources": [
+      { "from": "../browser-extension", "to": "browser-extension", "filter": ["**/*"] },
       {
         "from": "build/engine",
         "to": "engine",

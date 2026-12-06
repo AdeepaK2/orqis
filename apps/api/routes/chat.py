@@ -62,7 +62,7 @@ def preview_route(text: str, request: Request) -> dict:
 
 
 @router.get("/conversations")
-def conversations(request: Request, kind: Literal["chat", "task"] | None = None, q: str | None = None,
+def conversations(request: Request, kind: Literal["chat", "task", "assistant"] | None = None, q: str | None = None,
                   project: str | None = None) -> dict:
     eng = engine(request)
     return {"conversations": eng.history.list(kind=kind, q=q, project=project), "active": eng.chat.active}
@@ -72,8 +72,10 @@ def conversations(request: Request, kind: Literal["chat", "task"] | None = None,
 async def delete_all(request: Request) -> dict:
     """Clear all history. Refused while a reply or task is running, so nothing is half-saved."""
     eng = engine(request)
-    if eng.chat.active or eng.orchestrator.active:
+    if eng.chat.active or eng.orchestrator.active or eng.assistant.active:
         raise HTTPException(409, "Stop the running reply or task first")
+    await eng.assistant.stop()
+    eng.assistant.conversation_id = None
     return {"deleted": eng.history.delete_all()}
 
 
@@ -103,6 +105,9 @@ def rename(conv_id: str, body: RenameBody, request: Request) -> dict:
 async def delete(conv_id: str, request: Request) -> dict:
     eng = engine(request)
     active = eng.chat.active
+    if eng.assistant.conversation_id == conv_id:
+        await eng.assistant.stop()
+        eng.assistant.conversation_id = None
     if active and active["conversation_id"] == conv_id:
         await eng.chat.cancel()
     if not eng.history.delete(conv_id):

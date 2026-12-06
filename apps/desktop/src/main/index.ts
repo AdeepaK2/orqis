@@ -1,7 +1,8 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, screen, shell } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, nativeTheme, powerMonitor, screen, session, shell } from 'electron'
 import { spawn, type ChildProcess } from 'child_process'
-import { existsSync } from 'fs'
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync } from 'fs'
 import { join, resolve } from 'path'
+import { pathToFileURL } from 'url'
 
 const BACKEND_PORT = Number(process.env.ORQIS_BACKEND_PORT ?? 8765)
 const BACKEND_URL = `http://127.0.0.1:${BACKEND_PORT}`
@@ -9,6 +10,22 @@ const BACKEND_URL = `http://127.0.0.1:${BACKEND_PORT}`
 const REPO_ROOT = resolve(__dirname, '../../../..')
 
 let backend: ChildProcess | null = null
+let mainWindow: BrowserWindow | null = null
+let assistantWindow: BrowserWindow | null = null
+
+function engineLogPath(): string {
+  const data = process.env.ORQIS_DATA_DIR ?? (app.isPackaged ? join(app.getPath('userData'), 'data') : join(REPO_ROOT, '.orqis'))
+  const folder = join(data, 'logs')
+  mkdirSync(folder, { recursive: true })
+  return join(folder, 'engine.log')
+}
+const primaryInstance = app.requestSingleInstanceLock()
+if (!primaryInstance) app.quit()
+app.on('second-instance', () => {
+  if (mainWindow?.isMinimized()) mainWindow.restore()
+  mainWindow?.show()
+  mainWindow?.focus()
+})
 
 async function backendHealthy(): Promise<boolean> {
   try {
@@ -59,24 +76,27 @@ async function startBackend(): Promise<void> {
   if (process.env.ORQIS_NO_BACKEND === '1' || (await backendHealthy())) return
   const launch = engineLaunch()
   if (!launch) {
-    console.warn(
+    appendFileSync(engineLogPath(), (
       app.isPackaged
         ? '[engine] The bundled engine is missing from this build (run scripts/build-engine.ps1 before packaging). Running in demo mode.'
         : '[engine] .venv not found — create it (see README). Running in demo mode.'
-    )
+    ) + '\n')
     return
   }
+  const log = openSync(engineLogPath(), 'a')
+  try {
   backend = spawn(launch.python, ['-m', 'uvicorn', 'apps.api.main:app', '--host', '127.0.0.1', '--port', String(BACKEND_PORT), '--log-level', 'warning'], {
     cwd: launch.cwd,
     windowsHide: true,
-    stdio: ['ignore', 'pipe', 'pipe'],
+    // A packaged GUI may inherit an unread console pipe. Writing to it can block Electron's main thread.
+    stdio: ['ignore', log, log],
     // The engine exits on its own if this app goes away (even on a crash).
     env: { ...process.env, ...launch.env, ORQIS_PARENT_PID: String(process.pid) }
   })
-  backend.stdout?.on('data', (d) => process.stdout.write(`[engine] ${d}`))
-  backend.stderr?.on('data', (d) => process.stderr.write(`[engine] ${d}`))
+  } finally { closeSync(log) }
+  backend.on('error', (error) => appendFileSync(engineLogPath(), `Engine launch failed: ${error.message}\n`))
   backend.on('exit', (code) => {
-    console.log(`[engine] exited with code ${code}`)
+    appendFileSync(engineLogPath(), `Engine exited with code ${code}\n`)
     backend = null
   })
 }
@@ -108,10 +128,13 @@ function createWindow(): void {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       sandbox: false,
+      backgroundThrottling: false,
       additionalArguments: [`--orqis-backend=${BACKEND_URL}`]
     }
   })
 
+  mainWindow = win
+  win.on('closed', () => { mainWindow = null; app.quit() })
   win.once('ready-to-show', () => win.show())
 
   // Open external links in the user's browser, never inside the app.
@@ -130,6 +153,33 @@ function createWindow(): void {
     win.loadFile(join(__dirname, '../renderer/index.html'))
   }
 }
+
+function showAssistantOverlay(show: boolean): void {
+  if (!show) { assistantWindow?.close(); assistantWindow = null; return }
+  if (assistantWindow) { assistantWindow.showInactive(); return }
+  const area = screen.getPrimaryDisplay().workArea
+  const win = new BrowserWindow({ width: 410, height: 390, x: area.x + area.width - 430, y: area.y + area.height - 410,
+    frame: false, alwaysOnTop: true, skipTaskbar: true, resizable: false, show: false,
+    title: 'Orqis Assistant', backgroundColor: '#f6f7f6', webPreferences: {
+      preload: join(__dirname, '../preload/index.js'), contextIsolation: true, sandbox: false,
+      backgroundThrottling: false, additionalArguments: [`--orqis-backend=${BACKEND_URL}`]
+    } })
+  assistantWindow = win
+  win.once('ready-to-show', () => win.showInactive())
+  win.on('closed', () => { if (assistantWindow === win) assistantWindow = null })
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
+    const url = new URL(process.env.ELECTRON_RENDERER_URL)
+    url.searchParams.set('assistantOverlay', '1')
+    void win.loadURL(url.href)
+  } else void win.loadFile(join(__dirname, '../renderer/index.html'), { query: { assistantOverlay: '1' } })
+}
+
+ipcMain.on('assistant:overlay', (_e, show: boolean) => showAssistantOverlay(!!show))
+ipcMain.on('assistant:command', (_e, command: string) => {
+  if (['stop', 'interrupt', 'mute', 'toggle'].includes(command)) mainWindow?.webContents.send('assistant:command', command)
+})
+ipcMain.handle('assistant:extension-path', () => app.isPackaged ? join(process.resourcesPath, 'browser-extension') : join(REPO_ROOT, 'apps/browser-extension'))
 
 ipcMain.on('window:minimize', (e) => BrowserWindow.fromWebContents(e.sender)?.minimize())
 ipcMain.on('window:toggle-maximize', (e) => {
@@ -153,14 +203,27 @@ ipcMain.on('shell:show-item', (_e, p: string) => {
 })
 
 app.whenReady().then(() => {
+  if (!primaryInstance) return
   void startBackend()
   createWindow()
+  session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
+    const url = contents.getURL()
+    const localFile = url.split(/[?#]/)[0] === pathToFileURL(join(__dirname, '../renderer/index.html')).href
+    const devOrigin = !app.isPackaged && process.env.ELECTRON_RENDERER_URL && url.startsWith(new URL(process.env.ELECTRON_RENDERER_URL).origin + '/')
+    const trusted = contents === mainWindow?.webContents && (localFile || devOrigin)
+    callback(!!trusted && (permission === 'notifications' || (permission === 'media' &&
+      'mediaTypes' in details && !!details.mediaTypes?.length && details.mediaTypes.every(type => type === 'audio'))))
+  })
+  globalShortcut.register('CommandOrControl+Shift+Space', () => mainWindow?.webContents.send('assistant:command', 'toggle'))
+  globalShortcut.register('CommandOrControl+Alt+Backspace', () => mainWindow?.webContents.send('assistant:command', 'interrupt'))
+  powerMonitor.on('suspend', () => mainWindow?.webContents.send('assistant:command', 'stop'))
+  powerMonitor.on('lock-screen', () => mainWindow?.webContents.send('assistant:command', 'stop'))
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
 })
 
-app.on('will-quit', stopBackend)
+app.on('will-quit', () => { globalShortcut.unregisterAll(); stopBackend() })
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()

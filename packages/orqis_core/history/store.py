@@ -61,6 +61,12 @@ CREATE TABLE IF NOT EXISTS projects (
     updated_at   REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_conversations_project ON conversations(project);
+CREATE TABLE IF NOT EXISTS assistant_memories (
+    key TEXT PRIMARY KEY,
+    text TEXT NOT NULL,
+    source_message TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    updated_at REAL NOT NULL
+);
 """
 
 _PROJECT_FIELDS = {"name", "folder", "description", "instructions", "memory"}
@@ -99,6 +105,26 @@ class ConversationStore:
     def close(self) -> None:
         with self._lock:
             self._db.close()
+
+    def assistant_memories(self) -> list[dict[str, Any]]:
+        with self._lock:
+            return [dict(r) for r in self._db.execute(
+                "SELECT * FROM assistant_memories ORDER BY updated_at DESC LIMIT 100")]
+
+    def remember(self, key: str, text: str, source_message: str) -> None:
+        with self._lock:
+            self._db.execute("INSERT INTO assistant_memories VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET "
+                             "text=excluded.text, source_message=excluded.source_message, updated_at=excluded.updated_at",
+                             (key, text, source_message, time.time()))
+            self._db.commit()
+
+    def forget(self, key: str | None = None) -> None:
+        with self._lock:
+            if key is None:
+                self._db.execute("DELETE FROM assistant_memories")
+            else:
+                self._db.execute("DELETE FROM assistant_memories WHERE key=?", (key,))
+            self._db.commit()
 
     # ---- conversations -----------------------------------------------------------------
     def create_conversation(self, title: str, kind: str = "chat", project: str | None = None) -> dict[str, Any]:

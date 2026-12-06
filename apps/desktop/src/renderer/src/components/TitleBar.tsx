@@ -7,6 +7,7 @@ import { useConnection } from '@/store/connection'
 import { useActiveRun, useRun } from '@/store/run'
 
 const NAMES: Record<PageId, string> = {
+  assistant: 'Assistant',
   home: 'Home',
   workspace: 'Workspace',
   projects: 'Projects',

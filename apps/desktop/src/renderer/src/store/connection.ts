@@ -12,6 +12,7 @@ import { useResources } from './resources'
 import { useEngineSettings, type EngineSettings } from './settings'
 import { useImages } from './images'
 import { useTools } from './tools'
+import { useAssistant } from './assistant'
 
 /**
  * - connecting: first attempt in progress
@@ -59,6 +60,7 @@ export function startEngineConnection(): () => void {
           void useLab.getState().refresh()
           void useProjects.getState().refresh()
           void useImages.getState().refresh()
+          void useAssistant.getState().refresh()
           void useEngineSettings.getState().refresh()
           if (!wasLive) {
             // Live engine: the Workspace starts on real chat, and the autonomous view starts empty (no demo run).
@@ -72,7 +74,8 @@ export function startEngineConnection(): () => void {
           useResources.getState().ingest(e.data)
           break
         default:
-          if (e.type.startsWith('model')) useModels.getState().onEvent(e.type, e.data)
+          if (e.type.startsWith('assistant.')) useAssistant.getState().onEvent(e.type, e.data)
+          else if (e.type.startsWith('model')) useModels.getState().onEvent(e.type, e.data)
           else if (e.type.startsWith('chat.')) useChat.getState().onEvent(e.type, e.data)
           else if (/^(run|step)\./.test(e.type) || e.type === 'route.decided') onRunEvent(e.type, e.data)
           else if (e.type === 'agents.changed') void refreshAgents()
