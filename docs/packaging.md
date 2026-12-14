@@ -42,7 +42,7 @@ are excluded. Follow [the release checks](releasing.md) before distributing a ne
 
 ## Notes
 
-- **No icon or author yet.** The app uses the default Electron icon (put an `icon.ico` in `build/resources`), and `package.json` has no `author`, which the installer shows as the publisher.
-- **The build is unsigned** (`signAndEditExecutable: false`). Windows SmartScreen will warn on first launch. Sign the installer before giving it to other people.
+- **Loom icons are included.** The installer and uninstaller use `apps/desktop/build/resources/icon.ico`; running windows use the matching PNG. Regenerate them with `npm.cmd run build:icons` after editing the master SVG. Publisher identity still needs to be supplied in `package.json`.
+- **Executable branding and signing.** The existing `signAndEditExecutable: false` setting leaves the Electron executable untouched. App windows and the taskbar use Loom through `BrowserWindow.icon`, and NSIS uses the provided installer icons. For a signed release, enable executable resource editing and configure a signing certificate to embed Loom in the `.exe` file icon and publisher metadata. The alpha installer remains unsigned.
 - **Smart App Control** may block unsigned executables. The bundled `python.exe` is signed. The compiled modules in the dependencies come from PyPI, the same as the development `.venv`.
 - **`llama_cpp` provider.** The installer doesn't include `llama-server`. To use the `llama_cpp` provider in an installed app, set `runtime.llama_server` in `configs/models.yaml` to an absolute path.

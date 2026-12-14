@@ -10,7 +10,8 @@
    and that quitting Studio stops engine and inference processes.
 6. Include `LICENSE` and `NOTICE`; review dependency and bundled-runtime notices and model
    redistribution terms. Model weights are separate downloads.
-7. Supply the publisher identity and application icon, decide how installers will be signed,
+7. Supply the publisher identity, confirm the Loom application and installer icons, decide how installers will be signed,
+   enable executable resource editing with the release signing certificate so Explorer shows Loom,
    and state clearly if an alpha installer remains unsigned.
 8. Configure private vulnerability reporting and repository contribution settings, then
    publish release notes and tested artifacts from the reviewed commit.

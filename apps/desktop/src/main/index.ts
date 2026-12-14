@@ -8,6 +8,9 @@ const BACKEND_PORT = Number(process.env.ORQIS_BACKEND_PORT ?? 8765)
 const BACKEND_URL = `http://127.0.0.1:${BACKEND_PORT}`
 /** apps/desktop/out/main → repository root */
 const REPO_ROOT = resolve(__dirname, '../../../..')
+const APP_ICON = app.isPackaged
+  ? join(process.resourcesPath, 'icon.png')
+  : join(REPO_ROOT, 'apps/desktop/build/resources/icon.png')
 
 let backend: ChildProcess | null = null
 let mainWindow: BrowserWindow | null = null
@@ -122,6 +125,7 @@ function createWindow(): void {
     frame: false,
     show: false,
     title: 'Orqis Studio',
+    icon: APP_ICON,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0f1210' : '#f6f7f6',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -159,7 +163,7 @@ function showAssistantOverlay(show: boolean): void {
   const area = screen.getPrimaryDisplay().workArea
   const win = new BrowserWindow({ width: 410, height: 390, x: area.x + area.width - 430, y: area.y + area.height - 410,
     frame: false, alwaysOnTop: true, skipTaskbar: true, resizable: false, show: false,
-    title: 'Orqis Assistant', backgroundColor: '#f6f7f6', webPreferences: {
+    title: 'Orqis Assistant', icon: APP_ICON, backgroundColor: '#f6f7f6', webPreferences: {
       preload: join(__dirname, '../preload/index.js'), contextIsolation: true, sandbox: false,
       backgroundThrottling: false, additionalArguments: [`--orqis-backend=${BACKEND_URL}`]
     } })
@@ -203,6 +207,7 @@ ipcMain.on('shell:show-item', (_e, p: string) => {
 
 app.whenReady().then(() => {
   if (!primaryInstance) return
+  if (process.platform === 'win32') app.setAppUserModelId('app.orqis.studio')
   void startBackend()
   createWindow()
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {

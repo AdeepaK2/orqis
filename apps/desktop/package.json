@@ -13,6 +13,7 @@
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
+    "build:icons": "electron ../../scripts/build-icons.cjs",
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node --test ../../tests/assistant_frontend.test.cjs",
@@ -32,6 +33,7 @@
       "package.json"
     ],
     "extraResources": [
+      { "from": "build/resources/icon.png", "to": "icon.png" },
       {
         "from": "../browser-extension",
         "to": "browser-extension",
@@ -49,9 +51,12 @@
     ],
     "win": {
       "target": "nsis",
+      "icon": "build/resources/icon.ico",
       "signAndEditExecutable": false
     },
     "nsis": {
+      "installerIcon": "build/resources/icon.ico",
+      "uninstallerIcon": "build/resources/icon.ico",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowRight, ArrowUpRight, MessageSquareText, ChartColumn, CheckCircle2, CircleSlash, FileSearch, Mic, FolderOpen, Sparkles, XCircle } from 'lucide-react'
 import { Badge, Button, Card, CardHeader, Page, inputCls } from '@/components/ui'
-import { Logo } from '@/components/Sidebar'
+import { Logo } from '@/components/Logo'
 import { HISTORY, MODELS } from '@/data/mock'
 import { cn } from '@/lib/util'
 import { useApp } from '@/store/app'
