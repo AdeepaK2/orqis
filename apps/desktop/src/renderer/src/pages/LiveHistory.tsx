@@ -5,6 +5,7 @@ import { Badge, Button, Card, Empty, Modal, Page, PageHeader, inputCls } from '@
 import { cn, downloadText } from '@/lib/util'
 import { useApp } from '@/store/app'
 import { useChat, type ConversationSummary, type LiveMessage } from '@/store/chat'
+import { useAssistant } from '@/store/assistant'
 import { useModels } from '@/store/models'
 import { openTask } from '@/store/liveRuns'
 import { useRun } from '@/store/run'
@@ -41,6 +42,11 @@ export function LiveHistoryPage(): JSX.Element {
   }, [q, refreshList])
 
   const open = async (c: ConversationSummary): Promise<void> => {
+    if (c.kind === 'assistant') {
+      await useAssistant.getState().open(c.id)
+      setPage('assistant')
+      return
+    }
     if (c.kind === 'task') {
       await openTask(c.id)
     } else {
@@ -75,7 +81,7 @@ export function LiveHistoryPage(): JSX.Element {
                   <div className="truncate text-[13.5px] font-medium">{c.title}</div>
                   <div className="truncate text-[12px] text-muted">{plain(c.preview) || 'No messages'}</div>
                 </button>
-                <Badge tone={c.kind === 'task' ? 'blue' : 'gray'}>{c.kind === 'task' ? 'Agent task' : 'Chat'}</Badge>
+                <Badge tone={c.kind === 'task' ? 'blue' : 'gray'}>{c.kind === 'task' ? 'Agent task' : c.kind === 'assistant' ? 'Assistant' : 'Chat'}</Badge>
                 {c.last_model && <Badge tone="gray">{models.find((m) => m.id === c.last_model)?.name ?? c.last_model}</Badge>}
                 <span className="tabular w-20 text-right text-[12.5px] text-muted">{c.message_count} msgs</span>
                 <span className="w-36 text-right text-[12.5px] text-muted">{when(c.updated_at)}</span>

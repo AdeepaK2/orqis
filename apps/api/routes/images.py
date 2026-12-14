@@ -105,7 +105,7 @@ async def generate(body: GenerateBody, request: Request) -> dict:
     if not svc.runtime_ready():
         raise HTTPException(409, "Image generation isn't set up yet")
     if svc.gpu_busy_elsewhere():
-        raise HTTPException(409, "A chat reply, agent task or experiment is using the GPU. Wait for it to finish or stop it first.")
+        raise HTTPException(409, "A chat reply, agent task or assistant turn is using the GPU. Wait for it to finish or stop it first.")
     if svc.active:
         raise HTTPException(409, "Another image is being generated")
     req = ImageRequest(prompt=body.prompt, model=body.model, negative_prompt=body.negative_prompt, width=body.width,
@@ -164,7 +164,7 @@ async def chat_image(body: ChatImageBody, request: Request) -> dict:
     if not svc.ready():
         raise HTTPException(409, "Image generation isn't set up yet. Set it up on the Images page.")
     if svc.gpu_busy_elsewhere():
-        raise HTTPException(409, "A chat reply, agent task or experiment is using the GPU. Wait for it to finish or stop it first.")
+        raise HTTPException(409, "A chat reply, agent task or assistant turn is using the GPU. Wait for it to finish or stop it first.")
     if svc.active:
         raise HTTPException(409, "Another image is being generated")
     req = ImageRequest(prompt=body.text, model=body.model, width=body.width, height=body.height, steps=body.steps, seed=body.seed)

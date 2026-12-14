@@ -3,6 +3,16 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 const backendArg = process.argv.find((a) => a.startsWith('--orqis-backend='))
 
 const api = {
+  assistant: {
+    showOverlay: (show: boolean): void => ipcRenderer.send('assistant:overlay', show),
+    command: (command: 'stop' | 'interrupt' | 'mute' | 'toggle'): void => ipcRenderer.send('assistant:command', command),
+    extensionPath: (): Promise<string> => ipcRenderer.invoke('assistant:extension-path'),
+    onCommand: (callback: (command: string) => void): (() => void) => {
+      const listener = (_: unknown, command: string): void => callback(command)
+      ipcRenderer.on('assistant:command', listener)
+      return () => ipcRenderer.removeListener('assistant:command', listener)
+    }
+  },
   platform: process.platform,
   /** Absolute path of a file chosen in an <input type="file"> (File.path was removed in Electron 32). */
   pathForFile: (file: File): string => webUtils.getPathForFile(file),

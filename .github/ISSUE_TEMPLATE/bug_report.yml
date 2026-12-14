@@ -1,0 +1,30 @@
+name: Bug report
+description: Report a reproducible problem in Orqis.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Include the behavior you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include a small example. Remove personal data and credentials.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Orqis version or commit, Windows version, GPU/VRAM, runtime and model. For source builds, include Python and Node versions.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Paste only the relevant section and remove private paths, prompts and tokens.
+      render: text

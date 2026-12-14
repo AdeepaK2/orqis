@@ -37,7 +37,7 @@ export interface ResourceSample {
 export type EngineEvent =
   | { type: 'hello'; data: { version: string; system: SystemInfo; history: ResourceSample[] } }
   | { type: 'resources.sample'; ts: number; data: ResourceSample }
-  | { type: `model${string}` | `chat.${string}` | `tool${string}` | `approval.${string}` | `run.${string}` | `step.${string}` | `route.${string}` | `agents.${string}` | `projects.${string}` | `settings.${string}` | `experiment.${string}` | `image.${string}` | `images.${string}`; ts: number; data: unknown }
+  | { type: `model${string}` | `chat.${string}` | `tool${string}` | `approval.${string}` | `run.${string}` | `step.${string}` | `route.${string}` | `agents.${string}` | `projects.${string}` | `settings.${string}` | `image.${string}` | `images.${string}`; ts: number; data: unknown }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = (init.method ?? 'GET').toUpperCase()
@@ -57,34 +57,47 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 export function connectEvents(handlers: { onOpen?: () => void; onClose?: () => void; onEvent: (e: EngineEvent) => void }): () => void {
   let ws: WebSocket | null = null
   let retry: ReturnType<typeof setTimeout> | undefined
+  let watchdog: ReturnType<typeof setTimeout> | undefined
   let delay = 1000
   let stopped = false
 
   const open = (): void => {
-    ws = new WebSocket(WS_URL)
-    ws.onopen = () => {
+    if (stopped) return
+    const socket = new WebSocket(WS_URL)
+    ws = socket
+    const reconnect = (): void => {
+      if (stopped) return
+      handlers.onClose?.()
+      retry = setTimeout(open, delay)
+      delay = Math.min(10_000, delay * 2)
+    }
+    watchdog = setTimeout(() => {
+      socket.onclose = null
+      socket.close()
+      reconnect()
+    }, 8000)
+    socket.onopen = () => {
+      if (stopped || ws !== socket) return
       delay = 1000
       handlers.onOpen?.()
     }
-    ws.onmessage = (msg) => {
+    socket.onmessage = (msg) => {
+      if (stopped || ws !== socket) return
+      clearTimeout(watchdog)
       try {
         handlers.onEvent(JSON.parse(msg.data as string) as EngineEvent)
       } catch (err) {
         console.error('Bad engine event', err)
       }
     }
-    ws.onclose = () => {
-      handlers.onClose?.()
-      if (stopped) return
-      retry = setTimeout(open, delay)
-      delay = Math.min(10_000, delay * 2)
-    }
+    socket.onclose = () => { if (stopped || ws !== socket) return; clearTimeout(watchdog); reconnect() }
   }
   open()
 
   return () => {
     stopped = true
     clearTimeout(retry)
+    clearTimeout(watchdog)
     ws?.close()
   }
 }

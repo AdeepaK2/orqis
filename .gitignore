@@ -5,6 +5,8 @@ __pycache__/
 .venv/
 venv/
 .env
+.env.*
+!.env.example
 .pytest_cache/
 .ruff_cache/
 
@@ -22,9 +24,9 @@ models/*
 runtime/*
 !runtime/.gitkeep
 
-# Experiment outputs
-experiments/results/*
-!experiments/results/.gitkeep
+# Local driver diagnostics
+/NVIDIA Corporation/
+*.log
 
 # OS / editor
 .DS_Store

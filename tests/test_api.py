@@ -32,6 +32,12 @@ def test_health(client) -> None:
     assert client.get("/api/health").json()["status"] == "ok"
 
 
+def test_product_does_not_expose_research(client) -> None:
+    assert client.get("/api/experiments/status").status_code == 404
+    assert not any(path.startswith("/api/experiments") for path in client.get("/openapi.json").json()["paths"])
+    assert not hasattr(client.app.state.engine, "experiments")
+
+
 def test_system(client) -> None:
     body = client.get("/api/system").json()
     assert body["gpu"]["name"] == "Fake RTX"

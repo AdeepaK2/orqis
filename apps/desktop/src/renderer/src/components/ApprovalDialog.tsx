@@ -39,13 +39,13 @@ export function ApprovalDialog(): JSX.Element | null {
         )}
         <div className="mt-5 flex flex-wrap items-center gap-2">
           {req.context.conversation_id && (
-            <Button variant="ghost" size="sm" onClick={() => setPage('workspace')}>
+            <Button variant="ghost" size="sm" onClick={() => setPage(req.context.session_id ? 'assistant' : 'workspace')}>
               Show conversation
             </Button>
           )}
           <div className="flex-1" />
           <Button onClick={() => void answer(req.id, false)}>Deny</Button>
-          {!group?.always_ask && (
+          {!group?.always_ask && !req.context.session_id && (
             <Button onClick={() => void answer(req.id, true, true)} title={`Stop asking for "${group?.name ?? req.group}"`}>
               Always allow
             </Button>

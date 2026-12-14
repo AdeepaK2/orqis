@@ -1,8 +1,8 @@
 """llama.cpp provider: one ``llama-server`` process per resident model.
 
 Loading a model starts a server on its own port and waits for ``/health``; unloading
-terminates it. This gives Orqis exact, observable control over which models occupy VRAM,
-which is what the residency research needs. Chat goes through the OpenAI-compatible
+terminates it. The model manager controls which models occupy VRAM. Chat goes through
+the OpenAI-compatible
 ``/v1/chat/completions`` endpoint with streaming.
 """
 

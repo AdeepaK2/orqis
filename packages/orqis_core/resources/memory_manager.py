@@ -63,13 +63,17 @@ class ModelManager:
             if profile.get("vram_source") == "runtime":
                 # The runtime's resident size excludes compute buffers it also reserves while loading.
                 measured += self.runtime.vram_overhead_gb
+                if rec.spec.ollama_tag:
+                    # Native vision runtimes report resident weights, not temporary image-processing buffers.
+                    measured += 0.5
             return measured, "measured"
         weights = (rec.size_bytes or 0) / GiB
         layers = rec.meta.layers or 1
         on_gpu = min(1.0, rec.gpu_layers(self.runtime.gpu_layers) / layers)
         kv_type = self.runtime.kv_cache_type if self.runtime.flash_attn else "f16"
         kv = rec.meta.kv_cache_gb(rec.ctx, _KV_BYTES.get(kv_type, 2.0)) or 0.0
-        return weights * on_gpu + kv * on_gpu + self.runtime.vram_overhead_gb, "estimated"
+        vision_buffers = 0.5 if rec.spec.ollama_tag else 0.0
+        return weights * on_gpu + kv * on_gpu + self.runtime.vram_overhead_gb + vision_buffers, "estimated"
 
     def loaded_ids(self) -> list[str]:
         return [r.id for r in self.registry.list() if r.state in ("loaded", "loading")]
@@ -95,6 +99,8 @@ class ModelManager:
         """Load a model; returns the load time in seconds."""
         async with self._lock(model_id):
             rec = self.registry.get(model_id)
+            if rec.spec.ollama_tag and self.provider.name != "Ollama":
+                raise ProviderError("This native vision model requires the Ollama runtime")
             if rec.state == "loaded" and self.provider.is_loaded(model_id):
                 return 0.0
             if not rec.installed:
