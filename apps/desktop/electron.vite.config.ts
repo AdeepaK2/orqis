@@ -10,7 +10,10 @@ export default defineConfig({
   renderer: {
     build: { assetsInlineLimit: 0 }, // AudioWorklet must be a same-origin file under the app's CSP.
     resolve: {
-      alias: { '@': resolve(__dirname, 'src/renderer/src') }
+      alias: {
+        '@': resolve(__dirname, 'src/renderer/src'),
+        '@brand': resolve(__dirname, '../../assets/brand')
+      }
     },
     css: {
       postcss: {

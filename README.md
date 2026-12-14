@@ -1,4 +1,9 @@
-# Orqis
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/orqis-wordmark-dark.svg">
+    <img src="assets/brand/orqis-wordmark.svg" alt="Orqis" width="256" height="64">
+  </picture>
+</h1>
 
 A local AI workspace for chat, agent tasks, voice assistance and image generation.
 Orqis Studio runs on Windows and connects to a Python engine on your computer.
@@ -16,6 +21,7 @@ The Windows installer is unsigned. Hardware support and model performance vary b
 - Manage models, GPU memory, routing, tool permissions and file snapshots.
 
 Automations and integrations are placeholders in the current UI.
+The [Loom identity and logo assets](docs/brand/README.md) are included in this repository.
 See the [feature guide](docs/features.md) and [assistant guide](docs/assistant.md) for details.
 
 ## Run from source

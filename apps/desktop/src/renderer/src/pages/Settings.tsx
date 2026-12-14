@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Cpu, Info, Laptop, Moon, Paintbrush, PlugZap, Route, Server, Shield, Sun, XCircle } from 'lucide-react'
 import { Badge, Button, Card, Field, Modal, Page, PageHeader, Segmented, Toggle, inputCls } from '@/components/ui'
-import { Logo } from '@/components/Sidebar'
+import { Logo } from '@/components/Logo'
 import { cn } from '@/lib/util'
 import { api, BACKEND_URL } from '@/api/client'
 import { useApp, type ThemePref } from '@/store/app'
