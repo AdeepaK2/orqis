@@ -1,0 +1,124 @@
+name: Windows installer
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: apps/desktop
+    env:
+      SIGN_WINDOWS: ${{ vars.WINDOWS_SIGNING_ENABLED }}
+      WINDOWS_PUBLISHER: ${{ vars.WINDOWS_PUBLISHER }}
+    outputs:
+      signed: ${{ steps.verify.outputs.signed }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build:engine
+      - run: npm run build
+      - run: npm run test:smoke
+      - name: Package the x64 app
+        run: npx --yes electron-builder@25.1.8 --win dir --x64 --publish never
+      - name: Sign in to Azure
+        if: env.SIGN_WINDOWS == 'true'
+        uses: Azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign the app before creating the installer
+        if: env.SIGN_WINDOWS == 'true'
+        uses: Azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\apps\desktop\dist\win-unpacked\Orqis Studio.exe
+      - name: Create the NSIS installer
+        run: npx --yes electron-builder@25.1.8 --win nsis --x64 --prepackaged dist/win-unpacked --publish never --config.artifactName=Orqis-Studio-Windows-x64.exe
+      - name: Sign the installer
+        if: env.SIGN_WINDOWS == 'true'
+        uses: Azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\apps\desktop\dist\Orqis-Studio-Windows-x64.exe
+      - name: Verify the installer, installed app and signatures
+        id: verify
+        shell: pwsh
+        run: |
+          ../../scripts/verify-windows-installer.ps1 -Installer dist/Orqis-Studio-Windows-x64.exe `
+            -RequireSignature:($env:SIGN_WINDOWS -eq 'true') -Publisher $env:WINDOWS_PUBLISHER
+          if ($env:SIGN_WINDOWS -eq 'true') { 'signed=true' >> $env:GITHUB_OUTPUT }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-installer
+          path: |
+            apps/desktop/dist/Orqis-Studio-Windows-x64.exe
+            apps/desktop/dist/Orqis-Studio-Windows-x64.exe.sha256
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
+  publish:
+    if: needs.package.outputs.signed == 'true'
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: windows-release-${{ github.sha }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: windows-installer
+      - name: Publish the signed preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          installer=Orqis-Studio-Windows-x64.exe
+          checksum="$installer.sha256"
+          sha256sum --check "$checksum"
+          tag="windows-$GITHUB_SHA"
+          if release=$(gh release view "$tag" --json isDraft,isPrerelease,assets); then
+            if jq -e '.isDraft' <<<"$release" >/dev/null; then
+              gh release upload "$tag" "$installer" "$checksum" --clobber
+              gh release edit "$tag" --draft=false --prerelease --latest=false
+            else
+              jq -e --arg installer "$installer" --arg checksum "$checksum" \
+                '.isPrerelease and ([.assets[].name] | index($installer) != null and index($checksum) != null)' \
+                <<<"$release" >/dev/null
+            fi
+          else
+            gh release create "$tag" "$installer" "$checksum" \
+              --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Orqis Studio Windows preview (${GITHUB_SHA:0:12})" \
+              --notes "Signed Windows x64 preview built from commit $GITHUB_SHA."
+          fi

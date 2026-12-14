@@ -9,7 +9,8 @@ A local AI workspace for chat, agent tasks, voice assistance and image generatio
 Orqis Studio runs on Windows and connects to a Python engine on your computer.
 
 **Status: early alpha.** Source builds are the supported way to try and contribute to Orqis.
-The Windows installer is unsigned. Hardware support and model performance vary by device.
+See the [Windows preview release guide](docs/releasing.md#windows-previews-from-main) for installer
+availability. Hardware support and model performance vary by device.
 
 ## What you can do
 
