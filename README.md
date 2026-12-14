@@ -5,7 +5,7 @@ Local agent harness and agentic research framework.
 - `apps/desktop` — **Orqis Studio** (Electron + React desktop app)
 - `apps/api` — **Orqis Engine** API (FastAPI, `127.0.0.1:8765`)
 - `packages/orqis_core` — research framework: orchestration, agents, routing, resources, context, inference, tools
-- `experiments` — **Orqis Bench**: baselines, benchmarks, ablations, results
+- `experiments` — **Orqis Bench**: benchmarks, ablation configs, results
 - `configs` — model, hardware and orchestration configs
 - `models` — local GGUF weights (git-ignored)
 - `runtime` — llama.cpp binaries (git-ignored)
