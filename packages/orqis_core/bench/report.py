@@ -49,10 +49,11 @@ def summary_markdown(doc: dict[str, Any]) -> str:
                      f"| {_fmt(s['load_s_mean'], ' s')} | {_fmt(s['peak_vram_gb'], ' GB')} | {s['oom_events']} |")
     if summary["comparisons"]:
         lines += ["", "Paired with the first condition (same task and repeat):", "",
-                  "| Condition | Pairs | Median Δ latency | Faster / slower | Δ switches | Success only here / only baseline |",
-                  "|---|---|---|---|---|---|"]
+                  "| Condition | Pairs | Matching plans | Median Δ latency | Faster / slower | Δ switches | Success only here / only baseline |",
+                  "|---|---|---|---|---|---|---|"]
         for c in summary["comparisons"]:
-            lines.append(f"| {c['condition']} vs {c['baseline']} | {c['pairs']} | {_fmt(c['latency_delta_median_s'], ' s')} "
+            plans = f"{c['matching_plans']}/{c['plans_compared']}" if c.get("plans_compared") else "–"
+            lines.append(f"| {c['condition']} vs {c['baseline']} | {c['pairs']} | {plans} | {_fmt(c['latency_delta_median_s'], ' s')} "
                          f"| {c['faster']} / {c['slower']} | {_fmt(c['switches_delta_mean'])} "
                          f"| {c['success_only_condition']} / {c['success_only_baseline']} |")
     suites = sorted({s for c in summary["conditions"].values() for s in c["by_suite"]})

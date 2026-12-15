@@ -105,7 +105,7 @@ export interface PlanCost {
 
 /** The router's plan for a run vs the static + LRU baseline, and what actually happened. */
 export interface RouteEstimate {
-  router: 'static' | 'adaptive'
+  router: 'static' | 'greedy' | 'adaptive'
   policy: string
   plan: PlanCost
   baseline: PlanCost

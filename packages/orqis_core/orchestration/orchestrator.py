@@ -66,7 +66,7 @@ class _Rejected(Exception):
 
 @dataclass
 class OrchestrationConfig:
-    router: str = "static"            # static | adaptive
+    router: str = "static"            # static | greedy | adaptive
     residency_policy: str = "lru"     # static | lru | workflow
     preload: bool = True              # load the next step's model during this step when both fit
     allow_downgrade: bool = False     # adaptive router may use a weaker model than the agent's own
@@ -75,6 +75,7 @@ class OrchestrationConfig:
     step_tool_rounds: int = 6
     step_max_tokens: int = 2048
     approvals: bool = True
+    reorder_steps: bool = True        # adaptive routing may prioritize ready steps by model
 
     @classmethod
     def load(cls, overrides: Path | None = None) -> OrchestrationConfig:
@@ -251,7 +252,7 @@ class Orchestrator:
 
     def _order(self, wf: Workflow, first: WorkflowStep | None = None) -> list[WorkflowStep]:
         """Remaining steps in run order, starting with ``first`` if given (switch-aware when routing adaptively)."""
-        if self.config.router == "adaptive":
+        if self.config.router == "adaptive" and self.config.reorder_steps:
             return run_order(wf, lambda s: self._own_model(self._agent_of(s)), self._current, first)
         return run_order(wf, first=first)
 
@@ -268,6 +269,8 @@ class Orchestrator:
             baseline = simulate(costs, demands, own, resident, make_policy("lru"), self.manager.hardware.vram_budget_gb)
             if self.config.router == "adaptive":
                 chosen = self._planner(costs).plan(demands, resident)
+            elif self.config.router == "greedy":
+                chosen = self._planner(costs).plan_greedy(demands, resident)
             else:
                 chosen = simulate(costs, demands, own, resident, self.policy, self.manager.hardware.vram_budget_gb)
         except (LookupError, KeyError, ValueError):
@@ -281,17 +284,24 @@ class Orchestrator:
         """Model for ``step`` plus the reasoning the UI shows; ``upcoming`` drives eviction and preloading."""
         static = route_static(agent, self._installed())
         rest = self._order(wf, first=step)[1:]
-        if self.config.router != "adaptive":
+        router = self.config.router
+        if router not in ("adaptive", "greedy"):
             return {"model_id": static.model_id, "reason": static.reason, "preferred": static.model_id,
                     "candidates": [{"model_id": static.model_id, "score": 1.0, "own": True}],
                     "upcoming": [self._own_model(self._agent_of(s)) for s in rest], "plan": None}
-        costs = self.model_costs()
+        planner = self._planner(self.model_costs())
+        resident = self.manager.loaded_ids()
         try:
-            decision = self._planner(costs).decide(self._demands([step, *rest]), self.manager.loaded_ids())
+            if router == "adaptive":
+                decision = planner.decide(self._demands([step, *rest]), resident)
+                upcoming = decision.plan.models()[1:]
+            else:
+                decision = planner.decide(self._demands([step]), resident)
+                upcoming = [self._own_model(self._agent_of(s)) for s in rest]
         except LookupError as e:
             raise ProviderError(str(e)) from e
         return {"model_id": decision.model_id, "reason": decision.reason, "preferred": decision.preferred,
-                "candidates": decision.candidates, "upcoming": decision.plan.models()[1:], "plan": decision.plan}
+                "candidates": decision.candidates, "upcoming": upcoming, "plan": decision.plan}
 
     async def _await_preload(self, wf: Workflow) -> str | None:
         """Wait for a background preload to finish; returns the model it loaded (None if none or it failed)."""
@@ -419,7 +429,7 @@ class Orchestrator:
                                             f"~{p['total_s']:.0f}s expected (static routing: {b['switches']} switches, ~{b['total_s']:.0f}s)")
 
     def _next(self, wf: Workflow) -> WorkflowStep | None:
-        if self.config.router == "adaptive":
+        if self.config.router == "adaptive" and self.config.reorder_steps:
             return next_step(wf, lambda s: self._own_model(self._agent_of(s)), self._current)
         return next_step(wf)
 

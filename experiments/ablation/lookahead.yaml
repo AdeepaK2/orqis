@@ -1,0 +1,27 @@
+# Compare lookahead with a switch-aware one-step router under the same execution settings.
+name: lookahead
+description: Greedy vs lookahead with plan order, LRU, preloading off and fresh routing estimates on each trial.
+suites: [data_analysis, doc_qa, code_fix]
+repeats: 2
+seed: 1
+timeout_s: 600
+reorder_steps: false
+reset_routing_stats: true
+conditions:
+  - name: greedy-lru
+    router: greedy
+    residency_policy: lru
+    preload: false
+  - name: lookahead-lru
+    router: adaptive
+    residency_policy: lru
+    preload: false
+  - name: static-lru
+    router: static
+    residency_policy: lru
+    preload: false
+  - name: all-8b
+    router: static
+    residency_policy: lru
+    preload: false
+    force_model: reasoning

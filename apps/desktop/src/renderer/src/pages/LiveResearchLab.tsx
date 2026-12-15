@@ -234,7 +234,12 @@ function NewExperiment(): JSX.Element {
 
 function describe(c: LabConfig['conditions'][number]): string {
   if (c.force_model) return `every agent on ${c.force_model === 'reasoning' ? 'Qwen3 8B' : c.force_model === 'coding' ? 'Qwen3 4B' : c.force_model}`
-  const router = c.router === 'adaptive' ? 'adaptive routing' : "each agent's own model"
+  const labels: Record<string, string> = {
+    adaptive: 'lookahead routing',
+    greedy: 'greedy routing (current step only)',
+    static: "each agent's own model"
+  }
+  const router = labels[c.router] ?? c.router
   const policy = { lru: 'LRU', workflow: 'workflow-aware', static: 'one model at a time' }[c.residency_policy] ?? c.residency_policy
   return `${router}, ${policy} residency${c.preload ? ', preload' : ''}`
 }

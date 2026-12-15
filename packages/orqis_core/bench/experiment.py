@@ -14,7 +14,7 @@ from orqis_core.config import REPO_ROOT
 from orqis_core.resources.residency_policy import POLICIES
 
 ABLATION_DIR = REPO_ROOT / "experiments" / "ablation"
-ROUTERS = ("static", "adaptive")
+ROUTERS = ("static", "greedy", "adaptive")
 
 
 @dataclass
@@ -49,6 +49,8 @@ class ExperimentConfig:
     timeout_s: float = 600.0
     cold_start: bool = True          # unload every model before each trial
     keep_workspaces: bool = False
+    reorder_steps: bool = True       # allow the adaptive router to prioritize ready steps by model
+    reset_routing_stats: bool = False  # start each trial with profile defaults and no learned observations
 
     @staticmethod
     def from_dict(d: dict[str, Any]) -> ExperimentConfig:

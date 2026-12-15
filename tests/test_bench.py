@@ -319,6 +319,29 @@ async def test_trials_are_isolated_and_auto_approved(bench) -> None:
     assert len(loads) >= 2
 
 
+async def test_lookahead_ablation_uses_distinct_horizons_and_matching_plans(bench) -> None:
+    tmp_path, provider, factory = bench
+    plan = {"title": "Answer", "steps": [*PLAN["steps"], {**PLAN["steps"][0], "id": "b", "depends_on": ["a"]}]}
+    provider.script = [[ChatChunk(content=json.dumps(plan))], [ChatChunk(content="draft")], [ChatChunk(content="42")]] * 2
+    config = ExperimentConfig.from_dict({
+        "name": "lookahead", "suites": ["mini"], "reorder_steps": False, "reset_routing_stats": True,
+        "conditions": [{"name": "greedy", "router": "greedy"}, {"name": "lookahead", "router": "adaptive"}],
+    })
+    out = tmp_path / "out"
+    runner = BenchmarkRunner(config, bench_dir=tmp_path / "suites", out_dir=out, engine_factory=factory)
+    doc = await runner.run()
+
+    assert all(t["success"] for t in doc["trials"])
+    comparison = doc["summary"]["comparisons"][0]
+    assert comparison["matching_plans"] == comparison["plans_compared"] == 1
+    assert not (out / "work" / "data" / "routing_stats.json").exists()
+    trial_conditions = {t["id"]: t["condition"] for t in doc["trials"]}
+    events = [json.loads(line) for line in (out / "trace.jsonl").read_text(encoding="utf-8").splitlines()]
+    horizons = {trial_conditions[e["trial"]]: len(e["data"]["plan"]["steps"])
+                for e in events if e["type"] == "route.decided" and e["data"]["step_id"] == "s1"}
+    assert horizons == {"greedy": 1, "lookahead": 2}
+
+
 async def test_trial_timeout_is_recorded(bench) -> None:
     tmp_path, provider, factory = bench
     provider.delay = 0.3  # the step's reply streams slowly (no script left after the plan)

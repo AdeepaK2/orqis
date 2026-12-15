@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import json
 import platform
 import shutil
@@ -174,6 +175,9 @@ class BenchmarkRunner:
         cfg.router, cfg.residency_policy, cfg.preload, cfg.allow_downgrade = c.router, c.residency_policy, c.preload, c.allow_downgrade
         cfg.approvals = False
         cfg.seed = (self.config.seed + spec.repeat) if self.config.sampling_seed else None
+        cfg.reorder_steps = self.config.reorder_steps
+        if self.config.reset_routing_stats:
+            orch.stats = RoutingStats()
         orch.policy = make_policy(c.residency_policy)
         for agent_id, model in default_models.items():
             want = c.force_model or model
@@ -263,6 +267,8 @@ class BenchmarkRunner:
         checks = run_checks(spec.task, final, workspace, orch.tools.sandbox.python if orch.tools.sandbox.ready() else None)
         routes = wf.routes if wf else []
         steps = wf.steps if wf else []
+        plan = [(s.id, s.title, s.short, s.agent, s.instructions, s.depends_on, s.checkpoint) for s in steps]
+        plan_hash = hashlib.sha256(json.dumps(plan).encode("utf-8")).hexdigest()[:16] if plan else None
         oom_words = ("out of memory", "cuda error", "vram budget", "doesn't fit", "needs ~")
         oom = rec.runtime_evictions + int(bool(error) and any(w in (error or "").lower() for w in oom_words))
         result = {
@@ -278,6 +284,7 @@ class BenchmarkRunner:
             "checks": [c.to_dict() for c in checks],
             "latency_s": round(((wf.finished_at or time.time()) - wf.created_at) if wf else time.time() - t0, 2),
             "plan_s": wf.plan_s if wf else None,
+            "plan_hash": plan_hash,
             "steps": len(steps),
             "step_agents": [s.agent for s in steps],
             "step_models": [s.model_id for s in steps],

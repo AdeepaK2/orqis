@@ -393,8 +393,9 @@ function RoutingPlan({ run }: { run: Run }): JSX.Element {
   const modelLabel = useModelLabel()
   const est = run.estimate!
   const adaptive = est.router === 'adaptive'
+  const labels = { adaptive: 'Adaptive plan', greedy: 'Greedy plan', static: 'Static plan' }
   const rows: { label: string; cost: PlanCost; current: boolean }[] = [
-    { label: adaptive ? 'Adaptive plan (this run)' : `This run (static + ${est.policy})`, cost: est.plan, current: true },
+    { label: `${labels[est.router]} (this run)`, cost: est.plan, current: true },
     { label: `Baseline (${est.baseline_label})`, cost: est.baseline, current: false }
   ]
   const max = Math.max(...rows.map((r) => r.cost.total_s), 1)

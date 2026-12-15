@@ -209,6 +209,15 @@ class AdaptivePlanner:
         candidates.sort(key=lambda c: -c["score"])
         return Decision(first.model_id, self._explain(d, best, alts, set(resident)), best, candidates, d.preferred)
 
+    def plan_greedy(self, steps: list[StepDemand], resident: list[str]) -> RoutePlan:
+        """Forecast a router that minimizes the same cost one step at a time."""
+        choices = []
+        for step in steps:
+            choice = self.plan([step], resident).choices[0]
+            choices.append(choice)
+            resident = list(choice.resident)
+        return RoutePlan(choices)
+
     def _explain(self, d: StepDemand, best: RoutePlan, alts: dict[str, RoutePlan], resident: set[str]) -> str:
         first = best.choices[0]
         chosen = first.model_id
@@ -228,7 +237,12 @@ class AdaptivePlanner:
             return f"{d.agent}'s model isn't installed; {name} is the quickest model that fits"
         slower = first.exec_s - own.exec_s(d)
         own_plan = alts.get(d.preferred)
-        why = "already loaded" if loaded else f"loading it now also covers {later} later step{'s' if later != 1 else ''}"
+        if loaded:
+            why = "already loaded"
+        elif later:
+            why = f"loading it now also covers {later} later step{'s' if later != 1 else ''}"
+        else:
+            why = "lowest estimated time"
         text = f"{name} instead of {d.agent}'s {own.name}: {why}"
         if own_plan is not None:
             fewer = own_plan.switches - best.switches

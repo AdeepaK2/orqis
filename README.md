@@ -178,7 +178,10 @@ Benchmarks run real multi-agent tasks under different orchestration settings and
 .venv\Scripts\python experiments\run_experiment.py --config experiments\ablation\smoke.yaml     # 6 trials, ~5 min
 .venv\Scripts\python experiments\run_experiment.py --config experiments\ablation\routing.yaml   # 120 trials, ~1.5 h
 .venv\Scripts\python experiments\run_experiment.py --config experiments\ablation\routing.yaml --dry-run
+.venv\Scripts\python experiments\run_experiment.py --config experiments\ablation\lookahead.yaml --limit 1 --repeats 1
 ```
+
+`lookahead.yaml` compares greedy routing, lookahead routing, fixed agent models, and a single 8B model. Greedy and lookahead estimate the same inference and model-load costs. Greedy minimizes the current step's cost, while lookahead minimizes the estimated cost of the remaining steps. All four conditions use plan order, LRU, preloading off, and fresh routing estimates at the start of each trial. The report counts matching workflow plans for paired trials, since the planner runs separately in each trial. The command above runs a 12-trial pilot. Drop the limit and repeat overrides for all 96 trials.
 
 - **Tasks.** 12 tasks in three suites in `experiments/benchmarks/*.jsonl`:
   - `data_analysis`: growth rates, totals, missing values, correlation, medians;

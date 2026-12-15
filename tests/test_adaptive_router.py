@@ -67,6 +67,21 @@ def test_long_steps_are_worth_a_switch() -> None:
     assert AdaptivePlanner(COSTS, BUDGET).plan(short, ["reasoning"]).models() == ["reasoning"]
 
 
+def test_greedy_considers_load_cost_but_cannot_amortize_it_across_steps() -> None:
+    planner = AdaptivePlanner(COSTS, BUDGET)
+    steps = [step(1, "Coding", "coding"), step(2, "Writing", "coding")]
+    resident = ["reasoning"]
+
+    greedy = planner.plan_greedy(steps, resident)
+    lookahead = planner.plan(steps, resident)
+
+    assert greedy.models() == ["reasoning", "reasoning"]
+    assert greedy.switches == 0
+    assert lookahead.models() == ["coding", "coding"]
+    assert lookahead.switches == 1 and lookahead.total_s < greedy.total_s
+    assert planner.plan_greedy([step(1, "Coding", "coding", completion=3000)], resident).models() == ["coding"]
+
+
 def _brute_force(steps: list[StepDemand], resident: list[str], planner: AdaptivePlanner) -> float:
     best = float("inf")
     for combo in itertools.product(*[planner.eligible(d) for d in steps]):

@@ -77,10 +77,13 @@ def paired(trials: list[dict[str, Any]], baseline: str, other: str) -> dict[str,
     both_done = [(b, o) for b, o in pairs if b["status"] == "done" and o["status"] == "done"]
     deltas = [o["latency_s"] - b["latency_s"] for b, o in both_done]
     switch_deltas = [o["switches"] - b["switches"] for b, o in pairs]
+    compared_plans = [(b["plan_hash"], o["plan_hash"]) for b, o in pairs if b.get("plan_hash") and o.get("plan_hash")]
     return {
         "baseline": baseline,
         "condition": other,
         "pairs": len(pairs),
+        "plans_compared": len(compared_plans),
+        "matching_plans": sum(b == o for b, o in compared_plans),
         "latency_delta_median_s": _r(statistics.median(deltas), 1) if deltas else None,
         "latency_delta_mean_s": _r(_mean(deltas), 1),
         "latency_ratio_median": _r(statistics.median([o["latency_s"] / b["latency_s"] for b, o in both_done if b["latency_s"]]), 3)
