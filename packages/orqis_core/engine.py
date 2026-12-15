@@ -10,8 +10,10 @@ from pathlib import Path
 from typing import Any
 
 from orqis_core.agents.base_agent import AgentStore
+from orqis_core.assistant.runtime import WorkerClient
 from orqis_core.assistant.service import AssistantService
 from orqis_core.chat import ChatService
+from orqis_core.computer.controller import ComputerController
 from orqis_core.config import HardwareConfig, data_dir, load_hardware_config
 from orqis_core.events import EventBus
 from orqis_core.history.store import ConversationStore
@@ -79,6 +81,9 @@ class Engine:
         self.manager.external_vram_gb = self.images.resident_vram_gb
         self.tools.images = self.images
         self.assistant = AssistantService(self)
+        # One desktop controller for every mode. Its worker runs in the Assistant's private Python runtime,
+        # which Assistant setup installs (pywinauto, Pillow).
+        self.computer = ComputerController(WorkerClient(self.assistant.runtime, "desktop"))
         # One GPU: a chat reply, an agent task, an image from the Images page and an assistant turn can't run at the same
         # time. (Images an agent or chat asks for run inside that agent's turn.)
         def page_image() -> bool:
@@ -148,6 +153,7 @@ class Engine:
 
     async def stop(self) -> None:
         await self.assistant.shutdown()
+        await self.computer.stop()
         await self.images.shutdown()
         await self.orchestrator.shutdown()
         await self.chat.shutdown()
@@ -158,7 +164,7 @@ class Engine:
 
     def kill_sync(self) -> None:
         self.assistant.speech.job.close()
-        self.assistant.desktop.job.close()
+        self.computer.worker.job.close()
         self.provider.kill_all_sync()
 
     # ---- views for the API -------------------------------------------------------------

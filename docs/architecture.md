@@ -33,7 +33,8 @@ Orqis Studio (apps/desktop)                 Orqis Engine (apps/api + packages/or
 | `context/` | What each agent sees: its role, the task, the outputs of the steps it depends on and the project's instructions and memory, trimmed to fit the context window. |
 | `tools/` | Tools for files, Python and the shell, with the folder guard, approvals and snapshots. |
 | `history/` | SQLite store: conversations, messages, runs and projects. |
-| `assistant/` | Voice sessions, browser pairing, desktop controls, approvals and local assistant preferences. |
+| `assistant/` | Voice sessions, browser pairing, the desktop worker process, approvals and local assistant preferences. |
+| `computer/` | Desktop control shared by every mode: tool schemas, the approval policy, and `ComputerController`, which lets one task at a time act on the desktop and only on that task's latest observation. |
 | `images/` | Image generation. `service.py` runs the worker process, setup, downloads, GPU handover and the gallery. `worker.py` runs inside `.orqis/image-venv`: ONNX Runtime + DirectML, a CLIP tokenizer and an Euler sampler, with no torch. |
 
 ## Projects

@@ -364,6 +364,20 @@ async def test_cancelled_turn_cannot_dispatch_tools(engine):
     await s.shutdown()
 
 
+async def test_assistant_interrupt_never_kills_another_modes_desktop_task(engine):
+    stopped = []
+
+    async def stop():
+        stopped.append(True)
+
+    engine.computer.stop = stop
+    engine.computer.claim("chat:conversation")
+    await engine.assistant.interrupt()
+    assert not stopped
+    engine.computer.release()
+    await engine.assistant.interrupt()
+    assert stopped
+
 async def test_tool_budget_caps_a_batched_request(engine):
     s = engine.assistant
     engine.provider.script = [
