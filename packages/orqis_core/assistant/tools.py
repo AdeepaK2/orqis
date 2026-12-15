@@ -82,7 +82,14 @@ class AssistantTools:
         self.computer.clear(self.owner)
 
     def schemas(self) -> list[dict]:
-        extra = [s.schema() for s in SPECS if self.base.effective_permission(s.group) != "deny"]
+        # Browser tools work only through the paired extension: without a live connection the model is not offered
+        # them, so it drives Chrome/Edge with the desktop tools instead of failing on a dead bridge.
+        connected = self.service.browser.socket is not None
+        extra = [
+            s.schema()
+            for s in SPECS
+            if self.base.effective_permission(s.group) != "deny" and (connected or s.group != "browser")
+        ]
         return self.base.schemas() + extra
 
     def activity_view(self, result):

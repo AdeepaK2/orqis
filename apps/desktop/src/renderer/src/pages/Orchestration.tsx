@@ -45,7 +45,7 @@ export function OrchestrationPage(): JSX.Element {
           label="Model switches"
           value={`${switches}`}
           sub={
-            run.estimate?.actual && run.estimate.router === 'adaptive'
+            run.estimate?.actual && run.estimate.router !== 'static'
               ? `${switchTime.toFixed(1)}s loading · ${run.estimate.actual.switches} during steps vs ${run.estimate.baseline.switches} with static routing`
               : `${switchTime.toFixed(1)}s spent loading`
           }
@@ -292,27 +292,22 @@ function SchedulerSettings(): JSX.Element {
       useApp.getState().toast(e instanceof Error ? e.message : String(e), 'error')
     }
   }
+  const policies = live && engine ? engine.policy_info : DEMO_POLICIES
   return (
     <Card>
       <CardHeader icon={ShieldCheck} title="Scheduling & safeguards" />
       <div className="space-y-5 px-5 pb-5 pt-4">
         {live && engine && (
-          <Field label="Model routing" hint={ROUTER_HINT[engine.router]}>
-            <Segmented<'adaptive' | 'static'>
+          <Field label="Model routing" hint={engine.router_info.find((r) => r.id === engine.router)?.description}>
+            <Segmented<string>
               size="sm"
               value={engine.router}
               onChange={(v) => void save({ router: v })}
-              options={[
-                { id: 'adaptive', label: 'Adaptive' },
-                { id: 'static', label: "Agent's own model" }
-              ]}
+              options={engine.router_info.map((r) => ({ id: r.id, label: r.label }))}
             />
           </Field>
         )}
-        <Field
-          label="Residency policy"
-          hint={{ workflow: 'Unloads models the plan no longer needs, then the one needed furthest in the future.', lru: 'Unloads the least recently used model first.', static: 'Keeps only the model in use; unloads the others.' }[settings.residencyPolicy]}
-        >
+        <Field label="Residency policy" hint={policies.find((p) => p.id === settings.residencyPolicy)?.description}>
           <Segmented<ResidencyPolicy>
             size="sm"
             value={settings.residencyPolicy}
@@ -320,11 +315,7 @@ function SchedulerSettings(): JSX.Element {
               update({ residencyPolicy: v })
               void save({ residency_policy: v })
             }}
-            options={[
-              { id: 'workflow', label: 'Workflow-aware' },
-              { id: 'lru', label: 'LRU' },
-              { id: 'static', label: 'Static' }
-            ]}
+            options={policies.map((p) => ({ id: p.id, label: p.label }))}
           />
         </Field>
         {live && engine && (
@@ -370,21 +361,31 @@ function SchedulerSettings(): JSX.Element {
 }
 
 
+interface Choice {
+  id: string
+  label: string
+  description: string
+}
+
+/** Settings from `/api/orchestration`. The engine lists its built-in routers and policies plus any installed plugins. */
 interface EngineSettings {
-  router: 'adaptive' | 'static'
+  router: string
   routers: string[]
+  router_info: Choice[]
   residency_policy: string
   policies: string[]
+  policy_info: Choice[]
   preload: boolean
   allow_downgrade: boolean
   approvals: boolean
 }
 
-const ROUTER_HINT: Record<EngineSettings['router'], string> = {
-  adaptive:
-    'Plans every remaining step at once. A step may run on a more capable model that is already loaded when that is quicker than switching. Agents never get a weaker model.',
-  static: "Every step runs on its agent's own model."
-}
+const DEMO_POLICIES: Choice[] = [
+  { id: 'lru', label: 'LRU', description: 'Unloads the least recently used model first.' },
+  { id: 'static', label: 'Static', description: 'Keeps only the model in use; unloads the others.' }
+]
+
+const planLabel = (router: string): string => (router === 'static' ? 'Static plan' : `${router.charAt(0).toUpperCase()}${router.slice(1)} plan`)
 
 const fmtSec = (s: number): string => (s >= 60 ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s` : `${s.toFixed(0)}s`)
 
@@ -392,10 +393,9 @@ const fmtSec = (s: number): string => (s >= 60 ? `${Math.floor(s / 60)}m ${Math.
 function RoutingPlan({ run }: { run: Run }): JSX.Element {
   const modelLabel = useModelLabel()
   const est = run.estimate!
-  const adaptive = est.router === 'adaptive'
-  const labels = { adaptive: 'Adaptive plan', greedy: 'Greedy plan', static: 'Static plan' }
+  const costBased = est.router !== 'static'
   const rows: { label: string; cost: PlanCost; current: boolean }[] = [
-    { label: `${labels[est.router]} (this run)`, cost: est.plan, current: true },
+    { label: `${planLabel(est.router)} (this run)`, cost: est.plan, current: true },
     { label: `Baseline (${est.baseline_label})`, cost: est.baseline, current: false }
   ]
   const max = Math.max(...rows.map((r) => r.cost.total_s), 1)
@@ -426,7 +426,7 @@ function RoutingPlan({ run }: { run: Run }): JSX.Element {
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-sm bg-warn" /> Switching models
           </span>
-          {adaptive && Math.abs(saved) >= 0.5 && (
+          {costBased && Math.abs(saved) >= 0.5 && (
             <span className="ml-auto font-medium text-ink">{saved > 0 ? `~${fmtSec(saved)} faster than baseline` : `~${fmtSec(-saved)} slower than baseline`}</span>
           )}
         </div>
@@ -452,7 +452,7 @@ interface LearnedStats {
   costs: Record<string, { name: string; vram_gb: number; load_s: number; gen_tps: number; prefill_tps: number; capability: number }>
 }
 
-/** The numbers the adaptive router plans with, and how many real runs they come from. */
+/** The numbers the cost-based routers plan with, and how many real runs they come from. */
 function LearnedSpeeds({ refreshKey }: { refreshKey?: string }): JSX.Element | null {
   const live = useConnection((s) => s.status === 'live')
   const [stats, setStats] = useState<LearnedStats | null>(null)

@@ -24,8 +24,9 @@ DESKTOP = {
             "desktop_launch",
             "desktop",
             "Launch one application, e.g. notepad or calculator. "
-            "Optionally open a document in it: file is the document's full path.",
-            _obj({"app": S, "file": {**S, "maxLength": 260}}, ["app"]),
+            "Optionally open a document in it: file is the document's full path. "
+            "For chrome or edge, url opens that web page (http or https) in the user's own browser.",
+            _obj({"app": S, "file": {**S, "maxLength": 260}, "url": {**S, "maxLength": 2000}}, ["app"]),
         ),
         ToolSpec(
             "desktop_focus", "desktop", "Focus a visible window by its window_id.", _obj({"window_id": S}, ["window_id"])

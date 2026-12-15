@@ -4,7 +4,8 @@ import type { Agent, PageId, Project, Tool } from '@/data/types'
 import { uid } from '@/lib/util'
 
 export type ThemePref = 'light' | 'dark' | 'system'
-export type ResidencyPolicy = 'workflow' | 'lru' | 'static'
+/** Built in: 'lru' | 'static'. Installed engine plugins can add more. */
+export type ResidencyPolicy = string
 
 /** UI preferences and demo-mode state. Engine settings live in store/settings.ts. */
 export interface Settings {
@@ -28,6 +29,9 @@ interface AppState {
   setPage: (p: PageId) => void
   theme: ThemePref
   setTheme: (t: ThemePref) => void
+  /** Workspace details panel (routing, residency, resources). Hidden by default for a clean chat. */
+  sidePanel: boolean
+  toggleSidePanel: () => void
   settings: Settings
   updateSettings: (patch: Partial<Settings>) => void
   agents: Agent[]
@@ -55,9 +59,27 @@ const readTheme = (): ThemePref => {
   return 'light'
 }
 
+const readFlag = (key: string): boolean => {
+  try {
+    return localStorage.getItem(key) === '1'
+  } catch {
+    return false
+  }
+}
+
 export const useApp = create<AppState>((set, get) => ({
   page: 'workspace',
   setPage: (page) => set({ page }),
+  sidePanel: readFlag('orqis.sidePanel'),
+  toggleSidePanel: () => {
+    const sidePanel = !get().sidePanel
+    try {
+      localStorage.setItem('orqis.sidePanel', sidePanel ? '1' : '0')
+    } catch {
+      /* ignore */
+    }
+    set({ sidePanel })
+  },
   theme: readTheme(),
   setTheme: (theme) => {
     try {
@@ -70,7 +92,7 @@ export const useApp = create<AppState>((set, get) => ({
   settings: {
     vramLimit: 8,
     ramLimit: 32,
-    residencyPolicy: 'workflow',
+    residencyPolicy: 'lru',
     autoRouting: true,
     approvals: true,
     fallback: 'smaller-model',

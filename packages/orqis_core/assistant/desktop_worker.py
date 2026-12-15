@@ -6,6 +6,7 @@ import base64
 import ctypes
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -26,6 +27,28 @@ NAMED_KEYS = {
 }
 REFUSED_KEYS = {"CTRL+ALT+DELETE", "CTRL+SHIFT+ESC", "ALT+TAB", "ALT+SHIFT+TAB", "CTRL+ESC", "ALT+ESC"}
 MODIFIER_CODES = {"CTRL": "^", "ALT": "%", "SHIFT": "+"}
+
+
+BROWSER_DATA = {"chrome.exe": ("Google", "Chrome"), "msedge.exe": ("Microsoft", "Edge")}
+
+
+def browser_profile(exe_name: str, local_appdata: str | None = None) -> str | None:
+    """The browser's last-used profile folder (e.g. "Default"), so a launch opens straight into it instead of
+    stopping at the "Who's using Chrome?" picker. None when unknown."""
+    vendor = BROWSER_DATA.get(exe_name.lower())
+    root = local_appdata if local_appdata is not None else os.environ.get("LOCALAPPDATA", "")
+    if not vendor or not root:
+        return None
+    try:
+        state = json.loads((Path(root, *vendor, "User Data", "Local State")).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    profile = state.get("profile") if isinstance(state, dict) else None
+    name = profile.get("last_used") if isinstance(profile, dict) else None
+    known = profile.get("info_cache", {}) if isinstance(profile, dict) else {}
+    if isinstance(name, str) and isinstance(known, dict) and name in known and re.fullmatch(r"[\w ]{1,64}", name):
+        return name
+    return None
 
 
 def key_sequence(keys: str) -> str:
@@ -108,17 +131,11 @@ def main() -> None:
             r"^Orqis|User Account Control|Windows Security", w.window_text(), re.IGNORECASE
         ):
             raise ValueError("This protected window needs your direct interaction")
-        # Browser interaction must use the paired bridge, including visual actions.
-        buf = ctypes.create_unicode_buffer(260)
+        # Browsers are driven like any other app here; the paired extension is the preferred route when connected.
         proc = ctypes.windll.kernel32.OpenProcess(0x1000, False, w.process_id())
-        if proc:
-            size = ctypes.c_ulong(260)
-            ctypes.windll.kernel32.QueryFullProcessImageNameW(proc, 0, buf, ctypes.byref(size))
-            ctypes.windll.kernel32.CloseHandle(proc)
-            if Path(buf.value).name.lower() in {"chrome.exe", "msedge.exe"}:
-                raise ValueError("Use the paired browser tools for Chrome or Edge")
         if not proc:
             raise ValueError("Cannot inspect this application's process; interact with it yourself")
+        ctypes.windll.kernel32.CloseHandle(proc)
         if focus and w.is_minimized():
             w.restore()
         if not w.is_visible() or w.is_minimized():
@@ -229,6 +246,14 @@ def main() -> None:
             if not executable or Path(executable).suffix.lower() != ".exe":
                 raise ValueError("Application not found; use its full .exe path")
             command = [executable]
+            browser = Path(executable).name.lower() in BROWSER_DATA
+            if browser and (profile := browser_profile(Path(executable).name)):
+                command.append(f"--profile-directory={profile}")
+            url = item.get("url")
+            if url:
+                if not browser or not re.fullmatch(r"https?://[^\s\"<>]+", url, re.IGNORECASE):
+                    raise ValueError("Only chrome or edge can open a web address, and it must be http(s)")
+                command.append(url)
             if item.get("file"):
                 target = Path(item["file"])
                 if not target.is_absolute() or not target.exists():
@@ -241,7 +266,16 @@ def main() -> None:
                 command.append(str(target))
             # Apps belong to the user and must outlive the worker's kill-on-close job.
             process = subprocess.Popen(command, close_fds=True, creationflags=subprocess.CREATE_BREAKAWAY_FROM_JOB)
-            return {"pid": process.pid, "message": "Application launched; list windows to inspect it"}
+            if browser and url:
+                message = (f"Asked the browser to open {url}. Nothing is confirmed yet: list windows, desktop_wait for "
+                           "the page title, then inspect to check the page actually loaded")
+            elif browser:
+                message = ("Browser opened on a new tab; no web page is loaded. Inspect its window before telling "
+                           "the user what is on screen. To visit a site, launch again with url or type the address "
+                           "into the address bar")
+            else:
+                message = "Application launched; list windows to inspect it"
+            return {"pid": process.pid, "message": message}
         w = window(item["window_id"], op == "focus")
         if op == "focus":
             w.set_focus()

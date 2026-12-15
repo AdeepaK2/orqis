@@ -262,33 +262,38 @@ async def _run(orch, provider, bus, plan, prompt="Summarise sales.csv"):
     return orch.get(info["run_id"]), [e.data for e in _events(q) if e.type == "route.decided"]
 
 
-async def test_adaptive_router_keeps_loaded_model_for_short_steps(env) -> None:
+async def test_greedy_router_keeps_loaded_model_for_short_steps(env) -> None:
     orch, provider, store, bus, _ = env
-    orch.config.router = "adaptive"
+    orch.config.router = "greedy"
     for agent in ("data", "writing"):
         orch.stats.observe_step(agent, 400, 40)  # learned: these steps are short
     wf, routes = await _run(orch, provider, bus, TWO_STEPS)
     assert wf.status == "done" and [s.model_id for s in wf.steps] == ["reasoning", "reasoning"]
     assert "load:coding" not in provider.calls
-    assert "Qwen" not in routes[1]["reason"] and "instead of Data Agent's Coding" in routes[1]["reason"]
+    assert "instead of Data Agent's Coding" in routes[1]["reason"] and routes[1]["router"] == "greedy"
     assert routes[1]["preferred"] == "coding" and routes[1]["candidates"][0]["model_id"] == "reasoning"
-    assert routes[1]["plan"]["switches"] == 0
-    assert wf.estimate["router"] == "adaptive"
+    assert wf.estimate["router"] == "greedy"
     assert wf.estimate["plan"]["switches"] == 0 and wf.estimate["baseline"]["switches"] == 1
     assert wf.estimate["actual"]["switches"] == 0
-    assert [r["step"] for r in orch.get(wf.id).routes] == ["Plan the work", "Inspect data", "Write summary"]
     assert [r["step"] for r in store.run(wf.id)["routes"]] == ["Plan the work", "Inspect data", "Write summary"]  # persisted
 
 
-async def test_adaptive_router_switches_for_long_steps(env) -> None:
+async def test_greedy_router_switches_for_long_steps(env) -> None:
     orch, provider, _, bus, _ = env
-    orch.config.router = "adaptive"
+    orch.config.router = "greedy"
     for agent in ("data", "writing"):
         orch.stats.observe_step(agent, 2000, 3000)  # long generations: the faster 4B pays for its load
     wf, routes = await _run(orch, provider, bus, TWO_STEPS)
     assert [s.model_id for s in wf.steps] == ["coding", "coding"]
     assert routes[1]["reason"].startswith("Data Agent's own model; switching takes")
     assert wf.estimate["actual"]["switches"] == 1
+
+
+async def test_uninstalled_router_falls_back_to_greedy(env) -> None:
+    orch, provider, _, bus, _ = env
+    orch.config.router = "not-installed"
+    wf, routes = await _run(orch, provider, bus, TWO_STEPS)
+    assert wf.status == "done" and wf.estimate["router"] == "greedy" and routes[1]["router"] == "greedy"
 
 
 async def test_static_router_is_unchanged(env) -> None:
@@ -330,8 +335,8 @@ THREE_MODELS = {"title": "T", "steps": [
 ]}
 
 
-@pytest.mark.parametrize(("policy", "victim", "reasoning_loads"), [("workflow", "small", 1), ("lru", "reasoning", 2)])
-async def test_workflow_policy_keeps_the_model_needed_next(env, policy, victim, reasoning_loads) -> None:
+@pytest.mark.parametrize(("policy", "victim", "reasoning_loads"), [("lru", "reasoning", 2)])
+async def test_lru_policy_evicts_by_recency(env, policy, victim, reasoning_loads) -> None:
     """8B (planner) + 1.7B fit; the 4B step must evict one. LRU drops the 8B, which the last step needs again."""
     orch, provider, _, bus, _ = env
     orch.config.residency_policy, orch.policy, orch.config.preload = policy, make_policy(policy), False
@@ -345,8 +350,6 @@ async def test_workflow_policy_keeps_the_model_needed_next(env, policy, victim, 
     assert orch.get(info["run_id"]).status == "done"
     assert routes[2]["evicted"][0]["model_id"] == victim
     assert provider.calls.count("load:reasoning") == reasoning_loads
-    if policy == "workflow":
-        assert routes[2]["evicted"][0]["why"] == "not needed again in this workflow"
 
 
 async def test_router_learns_from_runs(env) -> None:

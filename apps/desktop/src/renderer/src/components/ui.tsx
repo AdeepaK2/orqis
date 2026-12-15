@@ -1,10 +1,13 @@
-import { useEffect, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import {
   Brain,
   ChartColumn,
+  Check,
+  ChevronDown,
   Code2,
   FileText,
   FolderClosed,
+  Info,
   PenLine,
   Search,
   ShieldCheck,
@@ -201,10 +204,15 @@ export function Segmented<T extends string>({
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }): JSX.Element {
   return (
-    <div className="mb-6 flex items-end justify-between gap-4">
-      <div>
-        <h1 className="text-[24px] font-semibold tracking-[-0.02em]">{title}</h1>
-        {subtitle && <p className="mt-1 text-[13.5px] text-muted">{subtitle}</p>}
+    <div className="mb-6 flex items-center justify-between gap-4">
+      <div className="flex min-w-0 items-center gap-2">
+        <h1 className="truncate text-[22px] font-semibold tracking-[-0.02em]">{title}</h1>
+        {/* The description stays one hover away instead of a paragraph under every title. */}
+        {subtitle && (
+          <span title={subtitle} aria-label={subtitle} className="cursor-help text-faint hover:text-muted">
+            <Info className="h-4 w-4" />
+          </span>
+        )}
       </div>
       {actions && <div className="flex items-center gap-2">{actions}</div>}
     </div>
@@ -270,6 +278,183 @@ export function Modal({ open, onClose, title, children, width = 560 }: { open: b
         <div className="overflow-y-auto">{children}</div>
       </div>
     </div>
+  )
+}
+
+/** A popover menu anchored to its trigger. Closes on outside click, Escape, or when an item calls close(). */
+export function Dropdown({
+  trigger,
+  children,
+  side = 'bottom',
+  align = 'start',
+  width = 220,
+  disabled,
+  title,
+  label,
+  triggerClassName
+}: {
+  trigger: ReactNode
+  children: (close: () => void) => ReactNode
+  side?: 'top' | 'bottom'
+  align?: 'start' | 'end'
+  width?: number
+  disabled?: boolean
+  title?: string
+  label?: string
+  triggerClassName?: string
+}): JSX.Element {
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent): void => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+  return (
+    <div ref={root} className="relative">
+      <button
+        type="button"
+        disabled={disabled}
+        title={title}
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className={cn(
+          'inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[12.5px] font-medium text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:pointer-events-none disabled:opacity-50',
+          open && 'bg-surface-2 text-ink',
+          triggerClassName
+        )}
+      >
+        {trigger}
+      </button>
+      {open && (
+        <div
+          role="menu"
+          style={{ width }}
+          className={cn(
+            'absolute z-40 max-h-[340px] animate-fade-in overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-pop',
+            side === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5',
+            align === 'end' ? 'right-0' : 'left-0'
+          )}
+        >
+          {children(() => setOpen(false))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function MenuItem({
+  icon: Icon,
+  children,
+  hint,
+  checked,
+  onClick,
+  disabled
+}: {
+  icon?: LucideIcon
+  children: ReactNode
+  hint?: ReactNode
+  checked?: boolean
+  onClick: () => void
+  disabled?: boolean
+}): JSX.Element {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      disabled={disabled}
+      onClick={onClick}
+      className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] text-ink transition-colors hover:bg-surface-2 disabled:pointer-events-none disabled:opacity-45"
+    >
+      {Icon && <Icon className="mt-[2px] h-4 w-4 shrink-0 text-muted" strokeWidth={1.9} />}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{children}</span>
+        {hint && <span className="block text-[11.5px] leading-snug text-muted">{hint}</span>}
+      </span>
+      {checked !== undefined && <Check className={cn('mt-[2px] h-4 w-4 shrink-0 text-brand', !checked && 'invisible')} />}
+    </button>
+  )
+}
+
+export function MenuSeparator(): JSX.Element {
+  return <div className="-mx-1 my-1 border-t border-line" />
+}
+
+export function MenuLabel({ children }: { children: ReactNode }): JSX.Element {
+  return <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wider text-faint">{children}</div>
+}
+
+/** A compact select built on Dropdown: shows the current choice with a chevron. */
+export function Select<T extends string>({
+  value,
+  options,
+  onChange,
+  icon: Icon,
+  side = 'top',
+  align = 'start',
+  width = 220,
+  disabled,
+  title,
+  label
+}: {
+  value: T
+  options: { id: T; label: string; hint?: string; icon?: LucideIcon }[]
+  onChange: (v: T) => void
+  icon?: LucideIcon
+  side?: 'top' | 'bottom'
+  align?: 'start' | 'end'
+  width?: number
+  disabled?: boolean
+  title?: string
+  label?: string
+}): JSX.Element {
+  const current = options.find((o) => o.id === value)
+  const CurrentIcon = current?.icon ?? Icon
+  return (
+    <Dropdown
+      side={side}
+      align={align}
+      width={width}
+      disabled={disabled}
+      title={title}
+      label={label}
+      trigger={
+        <>
+          {CurrentIcon && <CurrentIcon className="h-3.5 w-3.5" />}
+          <span className="max-w-[160px] truncate">{current?.label ?? '—'}</span>
+          <ChevronDown className="h-3 w-3 opacity-60" />
+        </>
+      }
+    >
+      {(close) =>
+        options.map((o) => (
+          <MenuItem
+            key={o.id}
+            icon={o.icon}
+            hint={o.hint}
+            checked={o.id === value}
+            onClick={() => {
+              onChange(o.id)
+              close()
+            }}
+          >
+            {o.label}
+          </MenuItem>
+        ))
+      }
+    </Dropdown>
   )
 }
 

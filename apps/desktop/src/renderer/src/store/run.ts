@@ -16,7 +16,7 @@ export interface RoutingDecision {
   modelId: string
   reason: string
   candidates: { modelId: string; score: number; estSec?: number; switches?: number; own?: boolean }[]
-  /** the agent's own model (adaptive routing may pick another) */
+  /** the agent's own model (cost-based routing may pick another) */
   preferred?: string
   preloaded?: boolean
   router?: string
@@ -147,7 +147,7 @@ function initialState(): Pick<RunState, 'messages' | 'runs' | 'activeRunId' | 'r
       log('10:24:01', 'route', 'Router', 'Read & Inspect Data → Qwen3 1.7B: low-complexity extraction'),
       log('10:24:05', 'tool', 'Data Agent', TOOL_LOG.folder),
       log('10:24:09', 'ok', 'Data Agent', 'Read & Inspect Data completed in 8s'),
-      log('10:24:09', 'warn', 'Residency', 'Evicted Qwen3 1.7B (2.6 GB): Qwen3 8B needs the room and Qwen3 1.7B is not used again'),
+      log('10:24:09', 'warn', 'Residency', 'Evicted Qwen3 1.7B (2.6 GB): Qwen3 8B needs the room and Qwen3 1.7B was used least recently'),
       log('10:24:13', 'route', 'Router', 'Analyse Trends → Qwen3 8B: multi-step reasoning, loaded in 4.3s')
     ],
     decisions: [
@@ -324,21 +324,12 @@ export const useRun = create<RunState>((set, get) => ({
             // Need to load the model — evict until it fits.
             const need = modelById(next.modelId)
             const evicted: { modelId: string; why: string }[] = []
-            const remaining = run.steps.filter((st) => st.status === 'pending' && st.id !== next.id)
             while (vramUsed(residency) + need.memGB > settings.vramLimit) {
               const loaded = MODELS.filter((m) => residency[m.id] === 'loaded' && m.id !== need.id)
               if (!loaded.length) break
               let victim = loaded[0]
               let why = ''
-              if (settings.residencyPolicy === 'workflow') {
-                const nextUse = (id: string): number => {
-                  const i = remaining.findIndex((st) => st.modelId === id)
-                  return i === -1 ? Infinity : i
-                }
-                victim = loaded.reduce((a, b) => (nextUse(b.id) > nextUse(a.id) ? b : a))
-                const nu = nextUse(victim.id)
-                why = nu === Infinity ? 'Not needed again in this workflow' : `Next needed ${nu + 1} step${nu ? 's' : ''} later — furthest next use`
-              } else if (settings.residencyPolicy === 'lru') {
+              if (settings.residencyPolicy === 'lru') {
                 victim = loaded.reduce((a, b) => ((lastUsed[b.id] ?? 0) < (lastUsed[a.id] ?? 0) ? b : a))
                 why = 'Least recently used'
               } else {

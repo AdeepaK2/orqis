@@ -5,17 +5,22 @@ for model residency:
 
 - ``static``    keep only the model in use (unload everything else before each load)
 - ``lru``       unload the least recently used model first
-- ``workflow``  look ahead in the plan: unload models the workflow won't use again, then the
-                one whose next use is furthest away (Belady's rule); ties go to the model
-                that is cheapest to reload
+
+``ResidencyState.upcoming`` carries the models of the remaining steps in run order, so a
+policy may look ahead in the plan. Further policies can be installed as plugins under the
+``orqis.residency_policies`` entry-point group (see ``orqis_core.plugins``).
 """
 
 from __future__ import annotations
 
-import math
+import logging
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
+
+from orqis_core.plugins import POLICIES_GROUP, discover
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -75,33 +80,28 @@ class StaticPolicy(ResidencyPolicy):
         return [(m, "static policy keeps one model at a time") for m in candidates]
 
 
-class WorkflowAwarePolicy(ResidencyPolicy):
-    """Evict by next use in the remaining plan (furthest first), then by reload cost."""
-
-    name = "workflow"
-
-    def order(self, need: str, candidates: list[str], state: ResidencyState) -> list[tuple[str, str]]:
-        if not state.plan_known:
-            ranked = sorted(candidates, key=lambda m: state.last_used.get(m, 0.0))
-            return [(m, "least recently used (no plan to look ahead in yet)") for m in ranked]
-
-        def next_use(m: str) -> float:
-            return float(state.upcoming.index(m) + 1) if m in state.upcoming else math.inf
-
-        ranked = sorted(candidates, key=lambda m: (-next_use(m), state.reload_s.get(m, 0.0), state.last_used.get(m, 0.0)))
-        out = []
-        for m in ranked:
-            k = next_use(m)
-            if math.isinf(k):
-                why = "not needed again in this workflow"
-            else:
-                why = f"next needed {int(k)} step{'s' if k != 1 else ''} from now, later than the other loaded models"
-            out.append((m, why))
-        return out
+BUILTIN: dict[str, type[ResidencyPolicy]] = {"lru": LRUPolicy, "static": StaticPolicy}
+DEFAULT = "lru"
 
 
-POLICIES: dict[str, type[ResidencyPolicy]] = {"lru": LRUPolicy, "static": StaticPolicy, "workflow": WorkflowAwarePolicy}
+def available() -> dict[str, type[ResidencyPolicy]]:
+    """Built-in policies plus installed plugins, by name."""
+    out = dict(BUILTIN)
+    for name, obj in discover(POLICIES_GROUP).items():
+        if name in out:
+            log.warning("Ignoring residency policy plugin %r: the name is built in", name)
+        elif isinstance(obj, type) and issubclass(obj, ResidencyPolicy):
+            out[name] = obj
+        else:
+            log.warning("Ignoring residency policy plugin %r: not a ResidencyPolicy subclass", name)
+    return out
 
 
 def make_policy(name: str) -> ResidencyPolicy:
-    return POLICIES.get(name, LRUPolicy)()
+    policies = available()
+    if name not in policies:
+        log.warning("Residency policy %r is not installed; using %r", name, DEFAULT)
+        name = DEFAULT
+    policy = policies[name]()
+    policy.name = name
+    return policy

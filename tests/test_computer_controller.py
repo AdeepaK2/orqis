@@ -117,6 +117,26 @@ async def test_launch_opens_only_documents_by_full_path(file):
 
 
 @pytest.mark.parametrize(
+    "args",
+    [
+        {"app": "notepad", "url": "https://example.com"},  # only browsers open addresses
+        {"app": "chrome", "url": "file:///C:/secret.txt"},
+        {"app": "chrome", "url": "javascript:alert(1)"},
+        {"app": "chrome", "url": "--remote-debugging-port=9222"},
+        {"app": "chrome", "url": "https://a.com --incognito"},
+        {"app": "chrome", "url": "https://a.com", "file": "C:\\notes.txt"},
+    ],
+)
+async def test_launch_url_is_a_plain_web_address_for_a_browser(args):
+    with pytest.raises(ValueError):
+        await controller().check("desktop_launch", args, "a")
+
+
+async def test_launch_url_opens_in_a_browser():
+    assert await controller().check("desktop_launch", {"app": "edge", "url": "https://www.facebook.com/"}, "a") is None
+
+
+@pytest.mark.parametrize(
     "keys,canonical",
     [("ctrl+s", "CTRL+S"), ("shift + ctrl + tab", "CTRL+SHIFT+TAB"), ("Escape", "ESC"), ("alt+f4", "ALT+F4"),
      ("F5", "F5"), ("ctrl+pagedown", "CTRL+PGDN")],
@@ -155,3 +175,19 @@ def test_password_fields_are_never_typed_or_launched_with_files():
     with pytest.raises(ValueError, match="passwords"):
         needs_approval("desktop_action", {"action": "type_text", "text": "x"}, {"role": "Edit", "password": True})
     assert needs_approval("desktop_launch", {"app": "notepad", "file": "C:\\notes.txt"})
+
+
+def test_browser_launch_uses_the_last_used_profile(tmp_path):
+    pytest.importorskip("winreg")
+    from orqis_core.assistant.desktop_worker import browser_profile
+
+    state = tmp_path / "Google" / "Chrome" / "User Data" / "Local State"
+    state.parent.mkdir(parents=True)
+    state.write_text('{"profile": {"last_used": "Profile 3", "info_cache": {"Default": {}, "Profile 3": {}}}}')
+    assert browser_profile("chrome.exe", str(tmp_path)) == "Profile 3"
+    assert browser_profile("msedge.exe", str(tmp_path)) is None  # no Edge data
+    assert browser_profile("notepad.exe", str(tmp_path)) is None
+    state.write_text('{"profile": {"last_used": "--headless", "info_cache": {"--headless": {}}}}')
+    assert browser_profile("chrome.exe", str(tmp_path)) is None  # never passes a flag through
+    state.write_text("not json")
+    assert browser_profile("chrome.exe", str(tmp_path)) is None

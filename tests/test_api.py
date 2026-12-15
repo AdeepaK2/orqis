@@ -212,10 +212,11 @@ def test_tools_api_roots_permissions_and_preview(client, tmp_path) -> None:
 
 def test_orchestration_settings_and_routing_stats(client) -> None:
     s = client.get("/api/orchestration").json()
-    assert s["routers"] == ["static", "adaptive"] and "workflow" in s["policies"]
-    s = client.put("/api/orchestration", json={"router": "adaptive", "residency_policy": "workflow", "preload": False},
+    assert s["routers"][:2] == ["static", "greedy"] and {"lru", "static"} <= set(s["policies"])
+    assert s["router_info"][1]["id"] == "greedy" and s["policy_info"][0]["label"]
+    s = client.put("/api/orchestration", json={"router": "greedy", "residency_policy": "static", "preload": False},
                    headers=H).json()
-    assert (s["router"], s["residency_policy"], s["preload"]) == ("adaptive", "workflow", False)
+    assert (s["router"], s["residency_policy"], s["preload"]) == ("greedy", "static", False)
     assert client.put("/api/orchestration", json={"router": "magic"}, headers=H).status_code == 400
     stats = client.get("/api/routing/stats").json()
     assert set(stats) == {"models", "agents", "costs"}

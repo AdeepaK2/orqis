@@ -246,3 +246,10 @@ def gallery(request: Request, project: str | None = None, limit: int = 200) -> d
         if not folder:
             return {"images": [e for e in eng.images.gallery(limit=limit) if e.get("project_id") == project]}
     return {"images": eng.images.gallery(folder, limit=max(1, min(limit, 500)))}
+
+
+@router.delete("/gallery/{image_id}")
+def delete_image(image_id: str, request: Request) -> dict:
+    if not engine(request).images.delete_image(image_id):
+        raise HTTPException(404, "Image not found")
+    return {"deleted": image_id}

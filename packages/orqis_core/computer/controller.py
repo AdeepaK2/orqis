@@ -10,7 +10,13 @@ from __future__ import annotations
 
 import os
 
-from orqis_core.computer.policy import ELEMENT_ACTIONS, READ_ONLY_ACTIONS, check_launch_file, normalize_keys
+from orqis_core.computer.policy import (
+    ELEMENT_ACTIONS,
+    READ_ONLY_ACTIONS,
+    check_launch_file,
+    check_launch_url,
+    normalize_keys,
+)
 
 # What each action needs besides window_id/snapshot_id. A tuple of alternatives means "one of these sets".
 _TARGET = (("element_id",), ("x", "y"))
@@ -78,8 +84,12 @@ class ComputerController:
     async def check(self, name: str, args: dict, owner: str) -> dict | None:
         """Validate a desktop call before approval. For an action on a control, returns that control, so the
         caller can decide approval and later detect a change."""
+        if name == "desktop_launch" and args.get("file") and args.get("url"):
+            raise ValueError("Open either a file or a url, not both")
         if name == "desktop_launch" and args.get("file"):
             check_launch_file(args["file"])
+        if name == "desktop_launch" and args.get("url"):
+            check_launch_url(args["app"], args["url"])
         if name != "desktop_action":
             return None
         snapshot = self.snapshots.get(args["snapshot_id"])

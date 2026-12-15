@@ -9,9 +9,7 @@ import { assistantAudio, assistantOverlay } from '@/lib/assistantAudio'
 import { useAssistant } from '@/store/assistant'
 import type { PageId } from '@/data/types'
 import { AgentsPage } from '@/pages/Agents'
-import { ComingSoonPage } from '@/pages/ComingSoon'
 import { HistoryPage } from '@/pages/History'
-import { HomePage } from '@/pages/Home'
 import { ImagesPage } from '@/pages/Images'
 import { ModelsPage } from '@/pages/Models'
 import { OrchestrationPage } from '@/pages/Orchestration'
@@ -27,7 +25,6 @@ import { useRun } from '@/store/run'
 
 const PAGES: Record<PageId, ComponentType> = {
   assistant: AssistantPage,
-  home: HomePage,
   workspace: WorkspacePage,
   projects: ProjectsPage,
   agents: AgentsPage,
@@ -37,9 +34,7 @@ const PAGES: Record<PageId, ComponentType> = {
   tools: ToolsPage,
   history: HistoryPage,
   settings: SettingsPage,
-  images: ImagesPage,
-  automations: ComingSoonPage,
-  integrations: ComingSoonPage
+  images: ImagesPage
 }
 
 /** Drives the simulated orchestration engine and resource monitor. */

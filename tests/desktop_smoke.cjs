@@ -49,27 +49,25 @@ app.once('browser-window-created', (_event, win) => {
       assert.ok(!navigation.some(label => /research|benchmark/i.test(label)), 'Research navigation is excluded')
       const bridge = await win.webContents.executeJavaScript('window.orqis.backendUrl')
       assert.equal(bridge, 'http://127.0.0.1:18765', 'Preload exposes the isolated engine URL')
-      await win.webContents.executeJavaScript(`Array.from(document.querySelectorAll('nav button'))
-        .find(button => button.textContent === 'Home').click()`)
       let clicked = false
       for (let attempt = 0; attempt < 40; attempt++) {
         clicked = await win.webContents.executeJavaScript(`(() => {
-          const button = Array.from(document.querySelectorAll('button')).find(
-            item => item.textContent.includes('Talk to your assistant'))
+          const button = Array.from(document.querySelectorAll('nav button')).find(
+            item => item.textContent === 'Assistant')
           button?.click()
           return !!button
         })()`)
         if (clicked) break
         await new Promise(resolve => setTimeout(resolve, 100))
       }
-      assert.ok(clicked, 'Assistant quick action is present')
+      assert.ok(clicked, 'Assistant navigation is present')
       let content = ''
       for (let attempt = 0; attempt < 40; attempt++) {
         content = await win.webContents.executeJavaScript("document.querySelector('main').innerText")
         if (content.includes('Personal assistant')) break
         await new Promise(resolve => setTimeout(resolve, 100))
       }
-      assert.ok(content.includes('Personal assistant'), 'Assistant quick action opens its page')
+      assert.ok(content.includes('Personal assistant'), 'Assistant navigation opens its page')
       console.log(`Desktop smoke passed on Electron ${process.versions.electron}`)
       clearTimeout(timeout)
       app.exit(0)

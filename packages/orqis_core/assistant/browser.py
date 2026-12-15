@@ -100,7 +100,10 @@ class BrowserBridge:
 
     async def call(self, op: str, args: dict | None = None) -> dict:
         if self.socket is None:
-            raise RuntimeError("Connect the Orqis extension in your Chrome or Edge browser first")
+            raise RuntimeError(
+                "The Orqis browser extension is not connected. Do it with the desktop tools instead: desktop_launch "
+                "app chrome (or edge) with url to open a page, then desktop_wait and desktop_inspect to confirm it"
+            )
         key = secrets.token_hex(12)
         future = asyncio.get_running_loop().create_future()
         self.pending[key] = future

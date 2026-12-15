@@ -24,12 +24,12 @@ Orqis Studio (apps/desktop)                 Orqis Engine (apps/api + packages/or
 |---|---|
 | `engine.py` | Builds every component and controls the order they start and stop. Only one GPU job runs at a time: a chat reply, an agent run, an assistant turn or an image job. |
 | `settings.py` | Changes made on the Settings page (VRAM/RAM budgets, threads, batch size, GPU layers, flash attention). Saved in `.orqis/settings.json` and applied on top of `configs/*.yaml`. |
-| `resources/` | Hardware monitor (psutil + NVML), model manager (load/unload within the VRAM budget), profiler and residency policies (workflow-aware, LRU, static). |
+| `resources/` | Hardware monitor (psutil + NVML), model manager (load/unload within the VRAM budget), profiler and residency policies (LRU, static; more can be installed as plugins). |
 | `inference/` | Providers: Ollama (Orqis runs its own server on port 11500) or one `llama-server` per model. |
 | `models/` | Model registry (`configs/models.yaml` plus your overrides), GGUF metadata reader, downloads. |
 | `chat.py` | Single-model chat: picks a model by role, streams the reply, runs the tool loop and saves everything to history. |
 | `orchestration/` | Multi-agent runs. The planner writes a plan, `workflow.py` turns it into a valid DAG, and the orchestrator routes each step, keeps the right models resident, runs the agents and handles checkpoints. |
-| `routing/` | Static and adaptive routers. The adaptive router plans all remaining steps at once with dynamic programming, using speeds learned from earlier runs (`routing_stats.json`). |
+| `routing/` | Workflow routing. `cost_model.py` estimates a plan's time from model speeds and switch costs learned from earlier runs (`routing_stats.json`); `static` runs each step on its agent's model and `greedy` picks the quickest model per step. `registry.py` lists the built-ins plus installed plugins (`plugins.py`). |
 | `context/` | What each agent sees: its role, the task, the outputs of the steps it depends on and the project's instructions and memory, trimmed to fit the context window. |
 | `tools/` | Tools for files, Python and the shell, with the folder guard, approvals and snapshots. |
 | `history/` | SQLite store: conversations, messages, runs and projects. |

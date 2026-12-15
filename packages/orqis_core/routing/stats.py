@@ -1,4 +1,4 @@
-"""What the adaptive router has learned from real runs, persisted in .orqis/routing_stats.json.
+"""What the cost-based routers have learned from real runs, persisted in .orqis/routing_stats.json.
 
 Per model: generation speed, prefill speed and switch time (load + warm-up) as exponential
 moving averages. Per agent: how many prompt and completion tokens one of its steps uses.

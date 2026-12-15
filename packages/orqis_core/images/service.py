@@ -652,6 +652,27 @@ class ImageService:
         with self.gallery_path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(entry) + "\n")
 
+    def delete_image(self, image_id: str) -> bool:
+        """Remove one gallery entry and its picture file. False when no entry has this id."""
+        if not self.gallery_path.is_file():
+            return False
+        kept: list[str] = []
+        found: dict[str, Any] | None = None
+        for line in self.gallery_path.read_text(encoding="utf-8").splitlines():
+            with contextlib.suppress(json.JSONDecodeError):
+                if found is None and json.loads(line).get("id") == image_id:
+                    found = json.loads(line)
+                    continue
+            kept.append(line)
+        if found is None:
+            return False
+        tmp = self.gallery_path.with_suffix(".jsonl.tmp")
+        tmp.write_text("".join(line + "\n" for line in kept), encoding="utf-8")
+        tmp.replace(self.gallery_path)
+        with contextlib.suppress(OSError):
+            Path(found.get("path", "")).unlink(missing_ok=True)
+        return True
+
     def gallery(self, folder: str | None = None, limit: int = 200) -> list[dict[str, Any]]:
         if not self.gallery_path.is_file():
             return []

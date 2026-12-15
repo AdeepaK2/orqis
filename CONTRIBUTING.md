@@ -19,8 +19,10 @@ fake models and GPU readings. Download real models only for hardware verificatio
 - Defaults: `configs/`; local overrides belong in `.orqis/` and must stay untracked.
 - Architecture and behavior: `docs/`.
 
-Benchmarks and academic experiments live outside this repository. Changes to adaptive
-routing and memory management still belong here when they affect product behavior.
+Benchmarks, academic experiments and experimental routers or residency policies live
+outside this repository and plug in through the entry points described in
+`packages/orqis_core/plugins.py`. Changes to the built-in routers, the cost model and
+memory management belong here.
 
 ## Make a change
 

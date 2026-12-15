@@ -9,6 +9,9 @@ from pathlib import PureWindowsPath
 SAFE_APPS = frozenset(
     {"notepad", "calculator", "calc", "explorer", "word", "excel", "powerpoint", "chrome", "edge", "vscode"}
 )
+# Browsers that may be launched at a web address (desktop_launch url).
+BROWSERS = frozenset({"chrome", "edge", "chrome.exe", "msedge.exe", "msedge"})
+WEB_URL = re.compile(r"https?://[^\s\"<>]+", re.IGNORECASE)
 # Documents an app may be asked to open. Never anything Windows would run (.exe, .bat, .lnk, .ps1, ...):
 # explorer.exe, for one, executes such a file instead of showing it.
 DOCUMENT_TYPES = frozenset(
@@ -69,6 +72,14 @@ def check_launch_file(file: str) -> None:
         raise ValueError("Give the full path of an existing file, e.g. C:\\Users\\me\\notes.txt")
     if path.suffix and path.suffix.lower() not in DOCUMENT_TYPES:
         raise ValueError("Only documents and images can be opened this way")
+
+
+def check_launch_url(app: str, url: str) -> None:
+    """A web address to open must be plain http(s), and only a browser opens one."""
+    if app.lower() not in BROWSERS:
+        raise ValueError("Only chrome or edge can open a web address")
+    if not WEB_URL.fullmatch(url) or len(url) > 2000:
+        raise ValueError("Give a full http:// or https:// address, e.g. https://www.facebook.com")
 
 
 def validate_args(spec, args: dict) -> None:

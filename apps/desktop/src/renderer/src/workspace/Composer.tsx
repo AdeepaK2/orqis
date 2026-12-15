@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bot, Brain, FolderOpen, FolderPlus, ImageIcon, MessageSquare, Paperclip, SendHorizontal, Square, Wrench, X } from 'lucide-react'
-import { Segmented } from '@/components/ui'
+import { ArrowUp, Bot, Brain, FolderOpen, FolderPlus, ImageIcon, MessageSquare, Paperclip, Plus, Square, Wrench, X, type LucideIcon } from 'lucide-react'
+import { Dropdown, MenuItem, MenuSeparator, Select } from '@/components/ui'
 import { MODELS } from '@/data/mock'
-import { cn } from '@/lib/util'
 import { useApp } from '@/store/app'
 import { useChat, type PendingAttachment } from '@/store/chat'
 import { useConnection } from '@/store/connection'
-import { SIZES, sizeFor, useImages, type SizeId } from '@/store/images'
+import { SIZES, sizeFor, useImages } from '@/store/images'
 import { useModels } from '@/store/models'
 import { startRun } from '@/store/liveRuns'
 import { useProjects } from '@/store/projects'
@@ -103,9 +102,19 @@ export function Composer(): JSX.Element {
     }
   }
 
+  const modeOptions = [
+    { id: 'chat' as const, label: 'Chat', icon: MessageSquare, hint: 'Talk to your local models' },
+    { id: 'autonomous' as const, label: 'Agents', icon: Bot, hint: 'Plan and run a multi-step task' },
+    ...(live ? [{ id: 'image' as const, label: 'Image', icon: ImageIcon, hint: 'Generate an image' }] : [])
+  ]
+  const modelOptions = [
+    { id: 'auto', label: 'Auto', hint: 'Orqis picks the best model per message' },
+    ...(liveChat ? liveModels.map((m) => ({ id: m.id, label: m.name })) : MODELS.map((m) => ({ id: m.id, label: m.name })))
+  ]
+
   return (
-    <div className="px-5 pb-4 pt-2 xl:px-6 xl:pb-5">
-      <div className="rounded-2xl border border-line bg-surface shadow-card focus-within:border-brand/50 focus-within:ring-4 focus-within:ring-brand/10">
+    <div className="px-5 pb-4 pt-2 xl:px-6">
+      <div className="mx-auto max-w-[780px] rounded-2xl border border-line bg-surface shadow-card focus-within:border-brand/50 focus-within:ring-4 focus-within:ring-brand/10">
         {files.length > 0 && (
           <div className="flex flex-wrap gap-1.5 px-3 pt-3">
             {files.map((f, i) => (
@@ -120,135 +129,121 @@ export function Composer(): JSX.Element {
             ))}
           </div>
         )}
-        <div className="flex items-end gap-2 p-2">
-          {imageMode ? (
-            <span className="flex h-10 w-10 items-center justify-center text-brand" aria-hidden>
-              <ImageIcon className="h-[19px] w-[19px]" />
-            </span>
-          ) : (
-            <button
-              onClick={() => fileRef.current?.click()}
-              className="flex h-10 w-10 items-center justify-center rounded-xl text-muted hover:bg-surface-2 hover:text-ink"
-              aria-label="Attach files"
-              title={liveChat ? 'Attach text files (their contents are sent to the model)' : 'Attach files'}
-            >
-              <Paperclip className="h-[19px] w-[19px]" />
-            </button>
+        <input ref={fileRef} type="file" multiple hidden onChange={(e) => void addFiles(e.target.files).finally(() => (e.target.value = ''))} />
+        <input
+          ref={folderRef}
+          type="file"
+          hidden
+          onChange={(e) => void addFiles(e.target.files, true).finally(() => (e.target.value = ''))}
+          {...({ webkitdirectory: '' } as Record<string, string>)}
+        />
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault()
+              void submit()
+            }
+          }}
+          rows={1}
+          aria-label="Message"
+          placeholder={mode === 'chat' ? 'Ask anything…' : mode === 'image' ? 'Describe the image you want…' : 'Describe a task for the agents…'}
+          className="block w-full resize-none bg-transparent px-4 pt-3.5 text-[14px] placeholder:text-faint focus:outline-none"
+          style={{ height: Math.min(180, 44 + Math.max(0, text.split('\n').length - 1) * 20), overflowY: text.split('\n').length > 7 ? 'auto' : 'hidden' }}
+        />
+        <div className="flex items-center gap-0.5 px-2 pb-2">
+          {!imageMode && (
+            <Dropdown side="top" width={240} label="Add files and options" title="Add files and options" trigger={<Plus className="h-[18px] w-[18px]" />} triggerClassName="w-8 justify-center px-0">
+              {(close) => (
+                <>
+                  <MenuItem
+                    icon={Paperclip}
+                    hint={liveChat ? 'Text, Markdown, CSV, JSON or code' : undefined}
+                    onClick={() => {
+                      close()
+                      fileRef.current?.click()
+                    }}
+                  >
+                    Attach files
+                  </MenuItem>
+                  {!live && (
+                    <MenuItem
+                      icon={FolderPlus}
+                      onClick={() => {
+                        close()
+                        folderRef.current?.click()
+                      }}
+                    >
+                      Attach folder
+                    </MenuItem>
+                  )}
+                  {liveChat && (
+                    <>
+                      <MenuSeparator />
+                      <MenuItem icon={Brain} checked={thinking} hint="Reason step by step first (slower)" onClick={() => setThinking(!thinking)}>
+                        Think
+                      </MenuItem>
+                      <MenuItem icon={Wrench} checked={toolsOn} hint="Use your folders and run Python" onClick={() => setToolsOn(!toolsOn)}>
+                        Tools
+                      </MenuItem>
+                    </>
+                  )}
+                </>
+              )}
+            </Dropdown>
           )}
-          {!live && (
-            <button onClick={() => folderRef.current?.click()} className="flex h-10 w-10 items-center justify-center rounded-xl text-muted hover:bg-surface-2 hover:text-ink" aria-label="Attach folder" title="Attach folder">
-              <FolderPlus className="h-[19px] w-[19px]" />
-            </button>
+          <Select label="Mode" value={mode} onChange={setMode} options={modeOptions} width={250} />
+          {live && <ProjectPicker />}
+          {(liveChat || !live) && (
+            <Select
+              label="Model"
+              value={liveChat ? chatModel : demoModel}
+              onChange={(v) => (liveChat ? setChatModel(v) : setDemoModel(v))}
+              options={modelOptions}
+              width={250}
+            />
           )}
-          <input ref={fileRef} type="file" multiple hidden onChange={(e) => void addFiles(e.target.files).finally(() => (e.target.value = ''))} />
-          <input
-            ref={folderRef}
-            type="file"
-            hidden
-            onChange={(e) => void addFiles(e.target.files, true).finally(() => (e.target.value = ''))}
-            {...({ webkitdirectory: '' } as Record<string, string>)}
-          />
-          <textarea
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault()
-                void submit()
-              }
-            }}
-            rows={1}
-            placeholder={mode === 'chat' ? 'Ask anything…' : mode === 'image' ? 'Describe the image you want…' : 'Assign another task…'}
-            className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-1 py-2.5 text-[14px] placeholder:text-faint focus:outline-none"
-            style={{ height: Math.min(160, 40 + Math.max(0, text.split('\n').length - 1) * 20), overflowY: text.split('\n').length > 6 ? 'auto' : 'hidden' }}
-          />
+          {imageMode && <ImageOptions />}
+          {liveChat && thinking && <ActiveChip icon={Brain} label="Think" onRemove={() => setThinking(false)} />}
+          {liveChat && toolsOn && <ActiveChip icon={Wrench} label="Tools" onRemove={() => setToolsOn(false)} />}
+          <div className="flex-1" />
           {(liveChat || imageMode) && streaming ? (
             <button
               onClick={() => void (streamingImage ? useImages.getState().cancel() : useChat.getState().cancel())}
-              className="flex h-10 w-11 items-center justify-center rounded-xl border border-line bg-surface text-ink transition-colors hover:bg-surface-2"
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-ink text-surface transition-opacity hover:opacity-85"
               aria-label="Stop generating"
               title="Stop generating"
             >
-              <Square className="h-4 w-4 fill-current" />
+              <Square className="h-3 w-3 fill-current" />
             </button>
           ) : (
             <button
               onClick={() => void submit()}
               disabled={!text.trim()}
-              className={cn('flex h-10 w-11 items-center justify-center rounded-xl bg-brand text-on-brand transition-colors hover:bg-brand-strong disabled:opacity-40')}
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-on-brand transition-colors hover:bg-brand-strong disabled:bg-surface-3 disabled:text-faint"
               aria-label="Send"
+              title="Send (Enter)"
             >
-              <SendHorizontal className="h-[18px] w-[18px]" />
+              <ArrowUp className="h-[18px] w-[18px]" strokeWidth={2.2} />
             </button>
           )}
         </div>
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 px-1">
-        <Segmented
-          size="sm"
-          value={mode}
-          onChange={setMode}
-          options={[
-            { id: 'chat', label: 'Chat', icon: MessageSquare },
-            { id: 'autonomous', label: 'Autonomous', icon: Bot },
-            ...(live ? [{ id: 'image' as const, label: 'Image', icon: ImageIcon }] : [])
-          ]}
-        />
-        {live && <ProjectPicker />}
-        {(liveChat || !live) && (
-        <label className="flex items-center gap-1.5 text-[12px] text-muted">
-          <span className="hidden xl:inline">Model</span>
-          <select
-            value={liveChat ? chatModel : demoModel}
-            onChange={(e) => (liveChat ? setChatModel(e.target.value) : setDemoModel(e.target.value))}
-            className="rounded-lg border border-line bg-surface px-2 py-1 text-[12px] text-ink focus:outline-none"
-          >
-            <option value="auto">Auto (routed)</option>
-            {liveChat
-              ? liveModels.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))
-              : MODELS.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-          </select>
-        </label>
-        )}
-        {liveChat && (
-          <button
-            onClick={() => setThinking(!thinking)}
-            aria-pressed={thinking}
-            title="Let the model reason step by step before answering (slower, better for hard questions)"
-            className={cn(
-              'inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[12px] font-medium transition-colors',
-              thinking ? 'border-brand/40 bg-brand-soft text-brand-ink' : 'border-line text-muted hover:text-ink'
-            )}
-          >
-            <Brain className="h-3.5 w-3.5" /> Think
-          </button>
-        )}
-        {liveChat && (
-          <button
-            onClick={() => setToolsOn(!toolsOn)}
-            aria-pressed={toolsOn}
-            title="Let the model read and write files in your connected folders and run Python (permissions on the Tools page)"
-            className={cn(
-              'inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[12px] font-medium transition-colors',
-              toolsOn ? 'border-brand/40 bg-brand-soft text-brand-ink' : 'border-line text-muted hover:text-ink'
-            )}
-          >
-            <Wrench className="h-3.5 w-3.5" /> Tools
-          </button>
-        )}
-        {imageMode && <ImageOptions />}
-        {live && mode === 'autonomous' && <span className="text-[11.5px] text-faint">Agents plan the work and use your Tools settings</span>}
-        <span className="ml-auto hidden text-[11.5px] text-faint xl:inline">Enter to send · Shift+Enter for a new line</span>
-      </div>
     </div>
+  )
+}
+
+/** A small pill showing an option that is switched on, with a one-click off. */
+function ActiveChip({ icon: Icon, label, onRemove }: { icon: LucideIcon; label: string; onRemove: () => void }): JSX.Element {
+  return (
+    <span className="ml-1 inline-flex h-7 items-center gap-1 rounded-full bg-brand-soft pl-2.5 pr-1 text-[12px] font-medium text-brand-ink">
+      <Icon className="h-3.5 w-3.5" />
+      {label}
+      <button aria-label={`Turn off ${label}`} onClick={onRemove} className="rounded-full p-0.5 hover:bg-brand/15">
+        <X className="h-3 w-3" />
+      </button>
+    </span>
   )
 }
 
@@ -263,29 +258,20 @@ function ProjectPicker(): JSX.Element | null {
   const locked = mode !== 'autonomous' && openChat !== null
   const current = projects.find((p) => p.id === activeId)
   return (
-    <label
-      className="flex items-center gap-1.5 text-[12px] text-muted"
+    <Select
+      label="Project"
+      icon={FolderOpen}
+      value={activeId ?? ''}
+      disabled={locked}
+      onChange={(v) => setActive(v || null)}
+      width={240}
       title={
         locked
           ? `This chat ${current ? `belongs to “${current.name}”` : "isn't in a project"}. Start a new chat to use another project.`
           : "New chats and tasks use this project's folder, instructions and memory"
       }
-    >
-      <FolderOpen className="h-3.5 w-3.5" />
-      <select
-        value={activeId ?? ''}
-        disabled={locked}
-        onChange={(e) => setActive(e.target.value || null)}
-        className={cn('max-w-[180px] rounded-lg border bg-surface px-2 py-1 text-[12px] text-ink focus:outline-none disabled:opacity-70', activeId ? 'border-brand/40' : 'border-line')}
-      >
-        <option value="">No project</option>
-        {projects.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-      </select>
-    </label>
+      options={[{ id: '', label: 'No project' }, ...projects.map((p) => ({ id: p.id, label: p.name }))]}
+    />
   )
 }
 
@@ -306,32 +292,23 @@ function ImageOptions(): JSX.Element {
     )
   const installed = status.models.filter((m) => m.installed)
   const model = installed.find((m) => m.id === (pick.model ?? status.default_model)) ?? installed[0]
-  const selectCls = 'rounded-lg border border-line bg-surface px-2 py-1 text-[12px] text-ink focus:outline-none'
   return (
     <>
-      <label className="flex items-center gap-1.5 text-[12px] text-muted">
-        <span className="hidden xl:inline">Model</span>
-        <select value={pick.model ?? status.default_model ?? ''} onChange={(e) => setPick({ model: e.target.value })} className={selectCls}>
-          {installed.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="flex items-center gap-1.5 text-[12px] text-muted">
-        <span className="hidden xl:inline">Size</span>
-        <select value={pick.size} onChange={(e) => setPick({ size: e.target.value as SizeId })} className={selectCls}>
-          {SIZES.map((s) => {
-            const d = sizeFor(s.id, model)
-            return (
-              <option key={s.id} value={s.id}>
-                {s.label} · {d.w}×{d.h}
-              </option>
-            )
-          })}
-        </select>
-      </label>
+      <Select
+        label="Image model"
+        value={pick.model ?? status.default_model ?? ''}
+        onChange={(v) => setPick({ model: v })}
+        options={installed.map((m) => ({ id: m.id, label: m.name }))}
+      />
+      <Select
+        label="Size"
+        value={pick.size}
+        onChange={(v) => setPick({ size: v })}
+        options={SIZES.map((s) => {
+          const d = sizeFor(s.id, model)
+          return { id: s.id, label: s.label, hint: `${d.w}×${d.h}` }
+        })}
+      />
     </>
   )
 }

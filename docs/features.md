@@ -14,8 +14,9 @@ conversations and its connected folder.
 
 Autonomous mode asks a planner for a sequence of steps, validates dependencies, and runs
 the steps through specialized agents. Each step receives relevant earlier output and
-the project's instructions. Adaptive routing uses measured model speeds and switching
-costs to select capable models; static routing is also available.
+the project's instructions. Greedy routing uses measured model speeds and switching
+costs to pick a capable model for each step; static routing keeps every step on its
+agent's own model. Other routers and residency policies can be installed as plugins.
 
 The Orchestration page controls routing, residency, preloading and checkpoints. Changes
 to files can pause for approval. The Workspace shows step details, tool calls, errors and

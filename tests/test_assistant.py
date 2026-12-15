@@ -286,6 +286,7 @@ async def test_forgetting_does_not_scan_old_conversation_again(engine):
     [
         ("desktop_launch", {"app": "calculator"}, None, False),
         ("desktop_launch", {"app": "powershell.exe"}, None, True),
+        ("desktop_launch", {"app": "chrome", "url": "https://www.facebook.com"}, None, False),
         ("run_python", {}, None, True),
         ("run_command", {}, None, True),
         ("browser_action", {"action": "click"}, {"name": "Send", "role": "button"}, True),
@@ -500,3 +501,12 @@ def test_audio_rejects_foreign_origins_and_invalid_tokens(engine):
         with pytest.raises(WebSocketDisconnect), client.websocket_connect("/ws/assistant/audio") as ws:
             ws.send_json({"token": "wrong"})
             ws.receive_json()
+
+
+def test_browser_tools_are_offered_only_while_the_extension_is_connected(engine):
+    names = lambda: {t["function"]["name"] for t in engine.assistant.tools.schemas()}
+    engine.assistant.browser.socket = None
+    assert "desktop_launch" in names() and not any(n.startswith("browser_") for n in names())
+    engine.assistant.browser.socket = object()
+    assert {"browser_open", "browser_navigate"} <= names()
+    engine.assistant.browser.socket = None
