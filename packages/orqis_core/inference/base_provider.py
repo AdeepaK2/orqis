@@ -42,7 +42,7 @@ class ChatParams:
     stop: list[str] | None = None
     tools: list[dict[str, Any]] | None = None  # OpenAI-style function schemas
     json_schema: dict[str, Any] | None = None  # constrain the reply to JSON matching this schema
-    seed: int | None = None  # sampling seed (repeatable experiments)
+    seed: int | None = None  # sampling seed for reproducible output
     extra: dict[str, Any] = field(default_factory=dict)
 
 

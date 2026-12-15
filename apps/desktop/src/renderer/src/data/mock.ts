@@ -161,20 +161,6 @@ export const PROJECTS: Project[] = [
     ],
     updated: 'Yesterday',
     tasks: 31
-  },
-  {
-    id: 'bench',
-    name: 'Orqis Bench Runs',
-    folder: 'C:\\Users\\me\\Orqis\\experiments',
-    description: 'Benchmark configurations and results for orchestration experiments.',
-    instructions: 'Every experiment must record seed, hardware profile and config hash.',
-    memory: ['Default hardware profile: 8 GB VRAM / 32 GB RAM.'],
-    files: [
-      { name: 'configs', type: 'dir', children: [{ name: 'ablation_residency.yaml', type: 'file', size: '2 KB' }] },
-      { name: 'results', type: 'dir', children: [{ name: 'run_2026-11-27.json', type: 'file', size: '220 KB', generated: true }] }
-    ],
-    updated: '27 Nov',
-    tasks: 9
   }
 ]
 
@@ -243,10 +229,6 @@ export const HISTORY: HistoryItem[] = [
       { time: '11:15:22', level: 'tool', msg: 'python: pytest -q → 2 failed' },
       { time: '11:17:03', level: 'warn', msg: 'Run stopped by user' }
     ]
-  },
-  {
-    id: 'h5', title: 'Ablation: residency policy vs LRU', kind: 'task', project: 'Orqis Bench Runs', date: '27 Nov, 20:12', duration: '42m 10s', status: 'done', agents: ['Planner', 'Coding'], models: ['coding', 'reasoning'], steps: 4, tokens: 120450,
-    log: [{ time: '20:54:22', level: 'ok', msg: 'Results exported to results/run_2026-11-27.json' }]
   },
   {
     id: 'h6', title: 'Clean up duplicate rows in regions.xlsx', kind: 'task', project: 'Sales Analysis & Report', date: '26 Nov, 14:03', duration: '35s', status: 'failed', agents: ['Data'], models: ['small'], steps: 2, tokens: 3120,

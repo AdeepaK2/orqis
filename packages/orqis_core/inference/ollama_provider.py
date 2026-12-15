@@ -20,6 +20,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -108,13 +109,14 @@ class OllamaProvider(InferenceProvider):
                 "OLLAMA_NUM_PARALLEL": "1",
                 "OLLAMA_KEEP_ALIVE": "-1",  # Orqis decides when models leave VRAM
                 "OLLAMA_NOPRUNE": "1",
+                "OLLAMA_NO_CLOUD": "1",
             }
             with self.log_path.open("ab") as log_file:
                 self._proc = subprocess.Popen(  # noqa: ASYNC220 - spawning is instant; waits run off-loop
                     [str(self.binary), "serve"], env=env, stdout=log_file, stderr=subprocess.STDOUT,
                                               stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW)
             self._job.assign(self._proc.pid)
-            deadline = time.monotonic() + 30
+            deadline = time.monotonic() + max(30, self.runtime.startup_timeout_s)
             while time.monotonic() < deadline:
                 if self._proc.poll() is not None:
                     raise ProviderError(f"ollama serve exited with code {self._proc.returncode}. See {self.log_path}")
@@ -125,7 +127,7 @@ class OllamaProvider(InferenceProvider):
                         log.info("Ollama %s serving on %s (store %s)", self._version, self.base_url, self.store)
                         return
                 await asyncio.sleep(0.2)
-            raise ProviderError("ollama serve did not start within 30s")
+            raise ProviderError(f"ollama serve did not start within {max(30, self.runtime.startup_timeout_s):g}s")
 
     async def version(self) -> str | None:
         await self._ensure_server()
@@ -166,6 +168,8 @@ class OllamaProvider(InferenceProvider):
         if r.status_code == 200:
             self._caps[model.id] = r.json().get("capabilities", [])
             return
+        if model.spec.ollama_tag:
+            raise ProviderError("The assistant model is missing from Orqis's private Ollama store. Run Assistant setup.")
         digest = await asyncio.to_thread(self._digest, model.path)
         await asyncio.to_thread(self._link_blob, model.path, digest)
         r = await self._http.post("/api/create", json={"model": tag, "files": {model.path.name: f"sha256:{digest}"}, "stream": False},
@@ -184,7 +188,54 @@ class OllamaProvider(InferenceProvider):
         if m.get("tool_calls"):
             return {"role": "assistant", "content": m.get("content", ""),
                     "tool_calls": [{"function": {"name": c["name"], "arguments": c["arguments"]}} for c in m["tool_calls"]]}
-        return {"role": m["role"], "content": m.get("content", "")}
+        out = {"role": m["role"], "content": m.get("content", "")}
+        if m.get("images"):
+            out["images"] = m["images"]
+        return out
+
+    async def pull_native(self, model: ModelRecord, progress) -> None:
+        """Pull into our private store, alias it, and cache metadata for the synchronous registry."""
+        from dataclasses import asdict
+
+        from orqis_core.models.registry import ModelMeta
+
+        await self._ensure_server()
+        version = tuple(int(x) for x in re.findall(r"\d+", self._version or "0")[:3])
+        if version < (0, 12, 7):
+            raise ProviderError("Assistant vision needs Ollama 0.12.7 or newer.")
+        async with self._http.stream("POST", "/api/pull", json={"model": model.spec.ollama_tag, "stream": True}) as r:
+            r.raise_for_status()
+            async for line in r.aiter_lines():
+                if not line:
+                    continue
+                item = json.loads(line)
+                if item.get("error"):
+                    raise ProviderError(item["error"])
+                progress(item)
+        r = await self._http.post("/api/copy", json={"source": model.spec.ollama_tag, "destination": _tag(model.id)})
+        r.raise_for_status()
+        r = await self._http.post("/api/show", json={"model": _tag(model.id)})
+        r.raise_for_status()
+        detail = r.json()
+        caps = detail.get("capabilities", [])
+        if not {"vision", "tools"} <= set(caps):
+            raise ProviderError("The assistant model must support both vision and tool calls.")
+        tags = (await self._http.get("/api/tags")).json().get("models", [])
+        entry = next(x for x in tags if x["name"].split(":")[0] == _tag(model.id))
+        info = detail.get("model_info", {})
+        arch = info.get("general.architecture", "qwen3vl")
+        heads = info.get(f"{arch}.attention.head_count", 32)
+        meta = ModelMeta(architecture=arch, size_label=detail.get("details", {}).get("parameter_size"),
+                         quantization=detail.get("details", {}).get("quantization_level"),
+                         ctx_train=info.get(f"{arch}.context_length"), layers=info.get(f"{arch}.block_count", 36),
+                         kv_heads=info.get(f"{arch}.attention.head_count_kv", 8),
+                         head_dim=info.get(f"{arch}.attention.key_length") or info.get(f"{arch}.embedding_length", 2560) // heads)
+        model.path.parent.mkdir(parents=True, exist_ok=True)
+        part = model.path.with_suffix(".part")
+        part.write_text(json.dumps({"size_bytes": entry["size"], "digest": entry["digest"], "meta": asdict(meta),
+                                    "capabilities": caps}), encoding="utf-8")
+        part.replace(model.path)
+        self._caps[model.id] = caps
 
     def capabilities(self, model_id: str) -> list[str]:
         return self._caps.get(model_id, [])

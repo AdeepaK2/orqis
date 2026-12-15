@@ -2,7 +2,6 @@ import { create } from 'zustand'
 import { connectEvents, type SystemInfo } from '@/api/client'
 import { useApp } from './app'
 import { useChat } from './chat'
-import { useLab } from './lab'
 import { refreshAgents } from './liveAgents'
 import { onRunEvent, resetForLive } from './liveRuns'
 import { useModels } from './models'
@@ -12,6 +11,7 @@ import { useResources } from './resources'
 import { useEngineSettings, type EngineSettings } from './settings'
 import { useImages } from './images'
 import { useTools } from './tools'
+import { useAssistant } from './assistant'
 
 /**
  * - connecting: first attempt in progress
@@ -56,9 +56,9 @@ export function startEngineConnection(): () => void {
           void useTools.getState().refresh()
           void useTools.getState().refreshActivity()
           void refreshAgents()
-          void useLab.getState().refresh()
           void useProjects.getState().refresh()
           void useImages.getState().refresh()
+          void useAssistant.getState().refresh()
           void useEngineSettings.getState().refresh()
           if (!wasLive) {
             // Live engine: the Workspace starts on real chat, and the autonomous view starts empty (no demo run).
@@ -72,14 +72,14 @@ export function startEngineConnection(): () => void {
           useResources.getState().ingest(e.data)
           break
         default:
-          if (e.type.startsWith('model')) useModels.getState().onEvent(e.type, e.data)
+          if (e.type.startsWith('assistant.')) useAssistant.getState().onEvent(e.type, e.data)
+          else if (e.type.startsWith('model')) useModels.getState().onEvent(e.type, e.data)
           else if (e.type.startsWith('chat.')) useChat.getState().onEvent(e.type, e.data)
           else if (/^(run|step)\./.test(e.type) || e.type === 'route.decided') onRunEvent(e.type, e.data)
           else if (e.type === 'agents.changed') void refreshAgents()
           else if (e.type === 'projects.changed') void useProjects.getState().refresh()
           else if (e.type === 'settings.changed') useEngineSettings.getState().ingest(e.data as EngineSettings)
           else if (/^(tools?|approval)\./.test(e.type)) useTools.getState().onEvent(e.type, e.data)
-          else if (e.type.startsWith('experiment.')) useLab.getState().onEvent(e.type, e.data)
           else if (/^images?\./.test(e.type)) useImages.getState().onEvent(e.type, e.data)
       }
     }

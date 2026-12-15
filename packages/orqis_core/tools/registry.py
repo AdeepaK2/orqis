@@ -47,6 +47,8 @@ class ToolGroup:
 
 
 GROUPS: list[ToolGroup] = [
+    ToolGroup("browser", "Assistant browser", "Control paired Chrome or Edge tabs in Assistant mode."),
+    ToolGroup("desktop", "Assistant desktop", "Inspect and control Windows apps in Assistant mode."),
     ToolGroup("fs.read", "Read files", "List, search and read files in connected folders."),
     ToolGroup("fs.write", "Create & edit files", "Create new files and edit existing ones (a snapshot is kept first)."),
     ToolGroup("fs.delete", "Delete files", "Delete files. Always asks first; a snapshot is kept.", destructive=True, always_ask=True),
@@ -223,7 +225,7 @@ class ToolResult:
     started_at: float = 0.0
 
     def for_model(self, max_chars: int) -> str:
-        out = {k: v for k, v in (self.output or {}).items() if not k.endswith("_abs")}
+        out = {k: v for k, v in (self.output or {}).items() if not k.endswith("_abs") and not k.startswith("_")}
         if self.status != "ok":
             out = {"error": self.error, **out}  # keep stdout/stderr so the model can fix the problem
         text = json.dumps(out, ensure_ascii=False, default=str)
@@ -232,6 +234,10 @@ class ToolResult:
 
 def describe_call(name: str, args: dict[str, Any]) -> tuple[str, str]:
     """Human-readable (title, detail) for approval prompts and activity logs."""
+    if name == "desktop_launch":
+        return f"Open {args.get('app', 'application')}", "Launches the application without command-line arguments."
+    if name.startswith(("desktop_", "browser_")):
+        return name.replace("_", " ").capitalize(), json.dumps(args, ensure_ascii=False, indent=2)[:1500]
     path = args.get("path", ".")
     match name:
         case "write_file":
@@ -450,7 +456,7 @@ class ToolRunner:
             o = r.output
             # A failed script's stderr explains the failure better than the one-line error.
             preview = (o.get("stdout") or o.get("stderr") or o.get("output") or o.get("content") or "")[-600:] or json.dumps(
-                {k: v for k, v in o.items() if not k.endswith("_abs")}, default=str)[:400]
+                {k: v for k, v in o.items() if not k.endswith("_abs") and not k.startswith("_")}, default=str)[:400]
         if not preview:
             preview = r.error or ""
         return {"id": r.id, "name": r.name, "group": r.group, "title": title, "status": r.status, "error": r.error,

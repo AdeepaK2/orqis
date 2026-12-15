@@ -3,12 +3,12 @@ import {
   Box,
   CalendarClock,
   ChartColumn,
-  FlaskConical,
   FolderClosed,
   History,
   House,
   ImageIcon,
   MessageSquareText,
+  Mic,
   Network,
   Plug,
   Settings,
@@ -20,14 +20,7 @@ import { cn } from '@/lib/util'
 import { useApp } from '@/store/app'
 import { useConnection } from '@/store/connection'
 import { useRun } from '@/store/run'
-
-export function Logo({ className }: { className?: string }): JSX.Element {
-  return (
-    <svg viewBox="0 0 32 32" className={className} aria-hidden>
-      <path d="M28.5 3.5C15 3.2 5.2 9.6 4.6 20.4c-.2 3.1.8 6 2.6 8.1C9 21.3 14 15.6 21.6 12.2 15.2 16.4 11 21.8 9.6 28.9c1.9.9 4.1 1.3 6.4 1.1 10.8-.9 14.5-12.1 12.5-26.5Z" fill="rgb(var(--brand))" />
-    </svg>
-  )
-}
+import { Logo } from '@/components/Logo'
 
 interface NavItem {
   id: PageId
@@ -38,6 +31,7 @@ interface NavItem {
 const MAIN: NavItem[] = [
   { id: 'home', label: 'Home', icon: House },
   { id: 'workspace', label: 'Workspace', icon: MessageSquareText },
+  { id: 'assistant', label: 'Assistant', icon: Mic },
   { id: 'images', label: 'Images', icon: ImageIcon },
   { id: 'projects', label: 'Projects', icon: FolderClosed },
   { id: 'agents', label: 'Agents', icon: Bot },
@@ -46,7 +40,6 @@ const MAIN: NavItem[] = [
   { id: 'resources', label: 'Resources', icon: ChartColumn },
   { id: 'tools', label: 'Tools', icon: Wrench },
   { id: 'history', label: 'History', icon: History },
-  { id: 'research', label: 'Research Lab', icon: FlaskConical },
   { id: 'settings', label: 'Settings', icon: Settings }
 ]
 

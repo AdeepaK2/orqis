@@ -51,7 +51,7 @@ export interface LiveMessage {
 export interface ConversationSummary {
   id: string
   title: string
-  kind: 'chat' | 'task'
+  kind: 'chat' | 'task' | 'assistant'
   project: string | null
   created_at: number
   updated_at: number

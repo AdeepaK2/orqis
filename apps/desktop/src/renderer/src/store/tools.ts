@@ -57,7 +57,7 @@ export interface Approval {
   group: string
   title: string
   detail: string
-  context: { conversation_id?: string; message_id?: string; run_id?: string; step_id?: string }
+  context: { conversation_id?: string; message_id?: string; run_id?: string; step_id?: string; session_id?: string; turn_id?: string }
   created_at: number
 }
 

@@ -52,6 +52,18 @@ async def test_runtime_reported_size_gets_compute_margin(models_config, model_di
     assert source == "measured" and need == pytest.approx(4.0 + RuntimeConfig().vram_overhead_gb)
 
 
+async def test_native_vision_profile_keeps_image_buffer_headroom(models_config, model_dir, tmp_path) -> None:
+    mgr, reg, provider = make(models_config, model_dir, tmp_path, budget=6.4)
+    provider.name = "Ollama"
+    reg.get("small").spec.ollama_tag = "qwen3-vl:4b"
+    mgr.profiles.put("small", {"vram_gb": 3.35, "ctx": 8192, "vram_source": "runtime"})
+    mgr.profiles.put("big", {"vram_gb": 2.3, "ctx": 16384, "vram_source": "runtime"})
+    await mgr.load("small")
+    with pytest.raises(BudgetError, match="Unload Small"):
+        await mgr.load("big")
+    assert reg.get("big").state == "on-demand"
+
+
 async def test_failed_load_sets_error(models_config, model_dir, tmp_path) -> None:
     mgr, reg, _ = make(models_config, model_dir, tmp_path, provider=FakeProvider(fail_load=True))
     with pytest.raises(ProviderError):

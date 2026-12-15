@@ -43,6 +43,7 @@ class ModelSpec(BaseModel):
     source: ModelSource | None = None
     ctx: int = 8192
     caps: list[str] = Field(default_factory=list)
+    ollama_tag: str | None = None  # native model (including its vision projector), cached at `file`
 
 
 class RuntimeConfig(BaseModel):
@@ -187,6 +188,8 @@ class ModelRecord:
                                     if self.meta.layers and self.meta.kv_heads and self.meta.head_dim else None),
             "overrides": self.overrides,
             "source": self.spec.source.model_dump() if self.spec.source else None,
+            "source_kind": "ollama" if self.spec.ollama_tag else "gguf",
+            "ollama_tag": self.spec.ollama_tag,
         }
 
 
@@ -229,6 +232,16 @@ class ModelRegistry:
             rec = ModelRecord(spec=spec, path=path, configured=spec in self.config.models,
                               overrides=overrides.get(spec.id, {}))
             if path.is_file():
+                if spec.ollama_tag:
+                    try:
+                        cached = json.loads(path.read_text(encoding="utf-8"))
+                        rec.size_bytes = int(cached["size_bytes"])
+                        rec.meta = ModelMeta(**cached["meta"])
+                        rec.state = prev.state if prev and prev.state in ("loading", "loaded", "unloading") else "on-demand"
+                    except (OSError, ValueError, KeyError, TypeError):
+                        rec.state, rec.error = "error", "Native model metadata is incomplete; rerun Assistant setup."
+                    records[spec.id] = rec
+                    continue
                 rec.size_bytes = path.stat().st_size
                 try:
                     rec.meta = ModelMeta.from_file(path)
