@@ -1,9 +1,9 @@
 """Picks the next step to run. One step runs at a time because the GPU holds one model at a
 time on this hardware, so the order among *ready* steps decides how often models switch.
 
-The baseline runs ready steps in plan order. With ``model_of`` (adaptive mode), a ready step
-whose model is the one just used goes first, which saves a switch whenever the plan has
-independent branches for different agents.
+The baseline runs ready steps in plan order. With ``model_of`` (used by routers that set
+``reorder_steps``), a ready step whose model is the one just used goes first, which saves a
+switch whenever the plan has independent branches for different agents.
 """
 
 from __future__ import annotations

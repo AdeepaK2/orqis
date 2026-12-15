@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { AlertTriangle, Brain, ChevronDown, ChevronRight, Clock, Loader2, MessageSquare, MonitorCheck, Paperclip, Pencil, Plus, Route, Share, Square, User, Zap } from 'lucide-react'
-import { Logo } from '@/components/Logo'
-import { Badge, Button, Card, CardHeader } from '@/components/ui'
+import { AlertTriangle, Brain, ChevronDown, ChevronRight, Clock, Download, Loader2, PanelRightClose, PanelRightOpen, Paperclip, Pencil, Route, SquarePen, Zap } from 'lucide-react'
+import { Badge, Card, CardHeader, IconButton } from '@/components/ui'
 import { downloadText } from '@/lib/util'
 import { useApp } from '@/store/app'
 import { useChat, type LiveMessage } from '@/store/chat'
@@ -16,23 +15,16 @@ const useModelName = (): ((id: string | null) => string) => {
   return (id) => (id ? models.find((m) => m.id === id)?.name ?? id : '')
 }
 
-const SUGGESTIONS = [
-  'Explain the difference between RAM and VRAM in two short paragraphs',
-  'Write a Python function that removes duplicate rows from a CSV',
-  'Compare SQLite and PostgreSQL for a small desktop app'
-]
-
 export function LiveChatHeader(): JSX.Element {
   const title = useChat((s) => s.title)
   const messages = useChat((s) => s.messages)
   const streaming = useChat((s) => s.activeMessageId !== null)
-  const { rename, newChat, cancel } = useChat.getState()
+  const { rename, newChat } = useChat.getState()
   const toast = useApp((s) => s.toast)
   const name = useModelName()
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(title)
   useEffect(() => setDraft(title), [title])
-  const lastModel = [...messages].reverse().find((m) => m.role === 'assistant')?.model_id ?? null
 
   const exportChat = (): void => {
     const md = messages
@@ -48,55 +40,46 @@ export function LiveChatHeader(): JSX.Element {
   }
 
   return (
-    <div className="border-b border-line px-5 pb-4 pt-4 xl:px-6 xl:pt-5">
-      <div className="flex items-center gap-3">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          {editing ? (
-            <input
-              autoFocus
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onBlur={commit}
-              onKeyDown={(e) => e.key === 'Enter' && commit()}
-              className="w-full max-w-[520px] rounded-lg border border-line bg-surface px-2 py-0.5 text-[20px] font-semibold tracking-[-0.02em] focus:outline-none focus:ring-2 focus:ring-brand/20"
-            />
-          ) : (
-            <>
-              <h1 className="truncate text-[19px] font-semibold tracking-[-0.02em] xl:text-[22px]" title={title}>
-                {title}
-              </h1>
-              {messages.length > 0 && (
-                <button aria-label="Rename" onClick={() => setEditing(true)} className="shrink-0 rounded-md p-1 text-muted hover:bg-surface-2 hover:text-ink">
-                  <Pencil className="h-4 w-4" />
-                </button>
-              )}
-            </>
-          )}
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <Button variant="secondary" size="lg" iconOnly aria-label="Export conversation" title="Export conversation" disabled={!messages.length} onClick={exportChat}>
-            <Share className="h-[18px] w-[18px]" />
-          </Button>
-          <Button variant="primary" size="lg" icon={Plus} disabled={streaming} onClick={newChat}>
-            New chat
-          </Button>
-          <Button variant="secondary" size="lg" icon={Square} disabled={!streaming} onClick={() => void cancel()}>
-            Stop
-          </Button>
-        </div>
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Badge tone="blue" icon={MessageSquare} className="py-1">
-          Chat
-        </Badge>
-        <Badge tone="green" icon={MonitorCheck} className="py-1">
-          Local (Offline)
-        </Badge>
-        {lastModel && (
-          <Badge tone="outline" icon={Route} className="py-1">
-            {name(lastModel)}
-          </Badge>
-        )}
+    <WorkspaceHeader
+      title={
+        editing ? (
+          <input
+            autoFocus
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => e.key === 'Enter' && commit()}
+            className="w-full max-w-[520px] rounded-lg border border-line bg-surface px-2 py-0.5 text-[15px] font-semibold focus:outline-none focus:ring-2 focus:ring-brand/20"
+          />
+        ) : (
+          <button
+            disabled={!messages.length}
+            onClick={() => setEditing(true)}
+            title={messages.length ? 'Rename' : undefined}
+            className="group flex min-w-0 items-center gap-2 rounded-lg px-2 py-1 text-left enabled:hover:bg-surface-2"
+          >
+            <h1 className="truncate text-[15px] font-semibold tracking-[-0.01em]">{messages.length ? title : 'New chat'}</h1>
+            {messages.length > 0 && <Pencil className="h-3.5 w-3.5 shrink-0 text-faint opacity-0 group-hover:opacity-100" />}
+          </button>
+        )
+      }
+    >
+      <IconButton icon={Download} label="Export as Markdown" disabled={!messages.length} onClick={exportChat} />
+      <IconButton icon={SquarePen} label="New chat" disabled={streaming || !messages.length} onClick={newChat} />
+    </WorkspaceHeader>
+  )
+}
+
+/** Shared slim header for the chat and task views: title on the left, icon actions and the details-panel toggle on the right. */
+export function WorkspaceHeader({ title, children }: { title: ReactNode; children?: ReactNode }): JSX.Element {
+  const sidePanel = useApp((s) => s.sidePanel)
+  const toggle = useApp((s) => s.toggleSidePanel)
+  return (
+    <div className="flex h-14 shrink-0 items-center gap-2 px-3 xl:px-4">
+      <div className="flex min-w-0 flex-1 items-center">{title}</div>
+      <div className="flex shrink-0 items-center gap-1">
+        {children}
+        <IconButton icon={sidePanel ? PanelRightClose : PanelRightOpen} label={sidePanel ? 'Hide details' : 'Show details'} onClick={toggle} />
       </div>
     </div>
   )
@@ -118,39 +101,26 @@ export function LiveChatThread(): JSX.Element {
 
   if (!messages.length) return <EmptyChat />
   return (
-    <div ref={scroller} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 xl:px-6">
-      {messages.map((m) => (m.role === 'user' ? <UserBubble key={m.id} m={m} /> : <AssistantReply key={m.id} m={m} />))}
+    <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-5 py-4 xl:px-6">
+      <div className="mx-auto max-w-[780px] space-y-6">
+        {messages.map((m) => (m.role === 'user' ? <UserBubble key={m.id} m={m} /> : <AssistantReply key={m.id} m={m} />))}
+      </div>
     </div>
   )
 }
 
 function EmptyChat(): JSX.Element {
-  const send = useChat((s) => s.send)
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 text-center">
-      <Logo className="h-11 w-11" />
-      <h2 className="mt-3 text-[19px] font-semibold tracking-[-0.015em]">Chat with your local models</h2>
-      <p className="mt-1 max-w-[440px] text-[13px] text-muted">
-        Orqis picks the right model for each message and loads it on your GPU. Nothing leaves this computer.
-      </p>
-      <div className="mt-5 flex max-w-[560px] flex-col gap-2">
-        {SUGGESTIONS.map((s) => (
-          <button key={s} onClick={() => void send(s, [])} className="rounded-xl border border-line px-4 py-2.5 text-left text-[13px] hover:border-brand/40 hover:bg-brand-soft/40">
-            {s}
-          </button>
-        ))}
-      </div>
+    <div className="flex min-h-0 flex-1 items-center justify-center px-6">
+      <h2 className="text-[24px] font-semibold tracking-[-0.02em]">What can I help with?</h2>
     </div>
   )
 }
 
 function UserBubble({ m }: { m: LiveMessage }): JSX.Element {
   return (
-    <div className="flex animate-fade-in items-start gap-3">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-3 text-ink/70">
-        <User className="h-5 w-5" strokeWidth={1.7} />
-      </span>
-      <div className="min-w-0 flex-1 rounded-2xl bg-surface-2 px-4 py-3">
+    <div className="flex animate-fade-in justify-end">
+      <div className="max-w-[80%] rounded-2xl rounded-br-md bg-surface-2 px-4 py-2.5">
         <p className="whitespace-pre-wrap text-[14px]">{m.content}</p>
         {m.attachments && m.attachments.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -176,22 +146,14 @@ function AssistantReply({ m }: { m: LiveMessage }): JSX.Element {
   const waiting = streaming && !m.content && !m.reasoning && !m.tool_calls?.length
 
   return (
-    <div className="flex animate-fade-in items-start gap-3">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft">
-        <Logo className="h-[22px] w-[22px]" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[14.5px] font-semibold">Orqis</span>
-          {m.model_id && (
-            <span title={m.route_reason ?? undefined}>
-              <Badge tone="gray" icon={Route} className="py-0.5 text-[11.5px]">
-                {name(m.model_id)}
-              </Badge>
-            </span>
-          )}
-          {m.route_reason && <span className="truncate text-[11.5px] text-faint">{m.route_reason}</span>}
-        </div>
+    <div className="group animate-fade-in">
+      <div className="min-w-0">
+        {m.model_id && (
+          <div className="flex items-center gap-1.5 text-[12px] text-faint" title={m.route_reason ?? undefined}>
+            <Route className="h-3.5 w-3.5" />
+            {name(m.model_id)}
+          </div>
+        )}
 
         {waiting && (
           <div className="mt-2 flex items-center gap-2 text-[13px] text-muted">
@@ -233,7 +195,7 @@ function AssistantReply({ m }: { m: LiveMessage }): JSX.Element {
         )}
 
         {s && !streaming && (
-          <div className="tabular mt-2 flex flex-wrap gap-x-3 text-[11.5px] text-faint">
+          <div className="tabular mt-2 flex flex-wrap gap-x-3 text-[11.5px] text-faint opacity-0 transition-opacity group-hover:opacity-100">
             {s.ttft_ms != null && <span>{Math.round(s.ttft_ms)} ms to first token</span>}
             {s.tok_s != null && <span>{s.tok_s.toFixed(0)} tok/s</span>}
             {s.completion_tokens != null && <span>{s.completion_tokens} tokens</span>}

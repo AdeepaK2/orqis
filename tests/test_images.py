@@ -97,6 +97,17 @@ def test_generate_into_a_project_folder(client, model_dir, tmp_path) -> None:
     assert client.get("/api/images/gallery", params={"project": "proj_nope"}).status_code == 404
 
 
+def test_delete_image(client, model_dir) -> None:
+    install_model(model_dir / "images")
+    client.post("/api/images/generate", json={"prompt": "a cat", "seed": 1, "count": 2}, headers=H)
+    images = _wait_gallery(client, 2)
+    gone, kept = images[0], images[1]
+    assert client.delete(f"/api/images/gallery/{gone['id']}", headers=H).json() == {"deleted": gone["id"]}
+    assert not Path(gone["path"]).exists() and Path(kept["path"]).is_file()
+    assert [i["id"] for i in client.get("/api/images/gallery").json()["images"]] == [kept["id"]]
+    assert client.delete(f"/api/images/gallery/{gone['id']}", headers=H).status_code == 404
+
+
 def test_generate_validation(client, model_dir) -> None:
     install_model(model_dir / "images")
     assert client.post("/api/images/generate", json={"prompt": ""}, headers=H).status_code == 422

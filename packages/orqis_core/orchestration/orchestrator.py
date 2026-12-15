@@ -36,14 +36,8 @@ from orqis_core.orchestration.scheduler import blocked, next_step, run_order
 from orqis_core.orchestration.workflow import PlanError, Workflow, WorkflowStep
 from orqis_core.resources.memory_manager import ModelManager
 from orqis_core.resources.residency_policy import ResidencyState, make_policy
-from orqis_core.routing.adaptive_router import (
-    AdaptivePlanner,
-    ModelCost,
-    RoutePlan,
-    StepDemand,
-    capability_of,
-    simulate,
-)
+from orqis_core.routing import registry as routers
+from orqis_core.routing.cost_model import CostRouter, ModelCost, RoutePlan, StepDemand, capability_of, simulate
 from orqis_core.routing.static_router import route_static
 from orqis_core.routing.stats import RoutingStats
 from orqis_core.tools.registry import ToolRunner, describe_call
@@ -66,16 +60,16 @@ class _Rejected(Exception):
 
 @dataclass
 class OrchestrationConfig:
-    router: str = "static"            # static | greedy | adaptive
-    residency_policy: str = "lru"     # static | lru | workflow
+    router: str = "static"            # static | greedy | an installed router plugin
+    residency_policy: str = "lru"     # static | lru | an installed residency policy plugin
     preload: bool = True              # load the next step's model during this step when both fit
-    allow_downgrade: bool = False     # adaptive router may use a weaker model than the agent's own
+    allow_downgrade: bool = False     # cost-based routers may use a weaker model than the agent's own
     seed: int | None = None           # sampling seed for every model call
     max_plan_steps: int = 6
     step_tool_rounds: int = 6
     step_max_tokens: int = 2048
     approvals: bool = True
-    reorder_steps: bool = True        # adaptive routing may prioritize ready steps by model
+    reorder_steps: bool = True        # routers that support it may prioritize ready steps by model
 
     @classmethod
     def load(cls, overrides: Path | None = None) -> OrchestrationConfig:
@@ -247,12 +241,25 @@ class Orchestrator:
             out.append(StepDemand(s.id, s.short, agent.name, self._own_model(agent), prompt, completion))
         return out
 
-    def _planner(self, costs: dict[str, ModelCost]) -> AdaptivePlanner:
-        return AdaptivePlanner(costs, self.manager.hardware.vram_budget_gb, allow_downgrade=self.config.allow_downgrade)
+    @property
+    def router_name(self) -> str:
+        """The router in use: the configured one, or the default when that one isn't installed."""
+        return routers.resolve(self.config.router)
+
+    def _router_cls(self) -> type[CostRouter] | None:
+        return routers.get(self.config.router)
+
+    def _planner(self, costs: dict[str, ModelCost]) -> CostRouter:
+        cls = self._router_cls() or routers.cost_routers()[routers.DEFAULT]
+        return cls(costs, self.manager.hardware.vram_budget_gb, allow_downgrade=self.config.allow_downgrade)
+
+    def _reorders(self) -> bool:
+        cls = self._router_cls()
+        return cls is not None and cls.reorder_steps and self.config.reorder_steps
 
     def _order(self, wf: Workflow, first: WorkflowStep | None = None) -> list[WorkflowStep]:
-        """Remaining steps in run order, starting with ``first`` if given (switch-aware when routing adaptively)."""
-        if self.config.router == "adaptive" and self.config.reorder_steps:
+        """Remaining steps in run order, starting with ``first`` if given (switch-aware when the router asks for it)."""
+        if self._reorders():
             return run_order(wf, lambda s: self._own_model(self._agent_of(s)), self._current, first)
         return run_order(wf, first=first)
 
@@ -267,15 +274,13 @@ class Orchestrator:
         own = [d.preferred for d in demands]
         try:
             baseline = simulate(costs, demands, own, resident, make_policy("lru"), self.manager.hardware.vram_budget_gb)
-            if self.config.router == "adaptive":
+            if self._router_cls() is not None:
                 chosen = self._planner(costs).plan(demands, resident)
-            elif self.config.router == "greedy":
-                chosen = self._planner(costs).plan_greedy(demands, resident)
             else:
                 chosen = simulate(costs, demands, own, resident, self.policy, self.manager.hardware.vram_budget_gb)
         except (LookupError, KeyError, ValueError):
             return {}
-        return {"router": self.config.router, "policy": self.policy.name, "plan": chosen.to_dict(),
+        return {"router": self.router_name, "policy": self.policy.name, "plan": chosen.to_dict(),
                 "baseline": baseline.to_dict(), "baseline_label": "static routing + LRU",
                 "actual": {"switches": 0, "load_s": 0.0, "hidden_load_s": 0.0}}
 
@@ -284,15 +289,15 @@ class Orchestrator:
         """Model for ``step`` plus the reasoning the UI shows; ``upcoming`` drives eviction and preloading."""
         static = route_static(agent, self._installed())
         rest = self._order(wf, first=step)[1:]
-        router = self.config.router
-        if router not in ("adaptive", "greedy"):
+        cls = self._router_cls()
+        if cls is None:
             return {"model_id": static.model_id, "reason": static.reason, "preferred": static.model_id,
                     "candidates": [{"model_id": static.model_id, "score": 1.0, "own": True}],
                     "upcoming": [self._own_model(self._agent_of(s)) for s in rest], "plan": None}
         planner = self._planner(self.model_costs())
         resident = self.manager.loaded_ids()
         try:
-            if router == "adaptive":
+            if cls.lookahead:
                 decision = planner.decide(self._demands([step, *rest]), resident)
                 upcoming = decision.plan.models()[1:]
             else:
@@ -391,7 +396,7 @@ class Orchestrator:
             "step_id": step_id, "step": step_label, "agent": agent.name, "model_id": model_id, "reason": route["reason"],
             "preferred": route.get("preferred"), "switch_s": round(switch_s, 2) if switch_s > 0.05 else None,
             "preloaded": preloaded, "evicted": evicted, "candidates": route["candidates"],
-            "plan": plan.to_dict() if plan is not None else None, "router": self.config.router, "policy": self.policy.name,
+            "plan": plan.to_dict() if plan is not None else None, "router": self.router_name, "policy": self.policy.name,
         }
         wf.routes = [*wf.routes, payload][-50:]
         self.bus.publish("route.decided", payload)
@@ -423,13 +428,13 @@ class Orchestrator:
         self._log(wf, "info", "Planner", f"Planned {len(steps)} step{'s' if len(steps) != 1 else ''} "
                                          f"for {len({s.agent for s in steps})} agent(s) in {stats.get('plan_s')}s")
         est = wf.estimate
-        if est and est["router"] == "adaptive":
+        if est and est["router"] != routers.STATIC:
             p, b = est["plan"], est["baseline"]
-            self._log(wf, "info", "Router", f"Adaptive plan: {p['switches']} model switch{'es' if p['switches'] != 1 else ''}, "
+            self._log(wf, "info", "Router", f"{self.router_name.capitalize()} plan: {p['switches']} model switch{'es' if p['switches'] != 1 else ''}, "
                                             f"~{p['total_s']:.0f}s expected (static routing: {b['switches']} switches, ~{b['total_s']:.0f}s)")
 
     def _next(self, wf: Workflow) -> WorkflowStep | None:
-        if self.config.router == "adaptive" and self.config.reorder_steps:
+        if self._reorders():
             return next_step(wf, lambda s: self._own_model(self._agent_of(s)), self._current)
         return next_step(wf)
 

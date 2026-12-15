@@ -8,7 +8,8 @@ from fastapi import APIRouter, HTTPException, Request
 from orqis_core.agents.base_agent import AgentSpec
 from orqis_core.engine import Engine
 from orqis_core.orchestration.orchestrator import OrchestratorBusy
-from orqis_core.resources.residency_policy import POLICIES, make_policy
+from orqis_core.resources import residency_policy as policies
+from orqis_core.routing import registry as routers
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api", tags=["workflows"])
@@ -151,7 +152,16 @@ def delete_agent(agent_id: str, request: Request) -> dict:
 
 
 # ---- orchestration settings ---------------------------------------------------------------------
-ROUTERS = ("static", "adaptive")
+POLICY_LABELS = {"lru": ("LRU", "Unloads the least recently used model first."),
+                 "static": ("Static", "Keeps only the model in use; unloads the others.")}
+
+
+def _policy_info() -> list[dict]:
+    out = []
+    for name, cls in policies.available().items():
+        label, text = POLICY_LABELS.get(name, (getattr(cls, "label", "") or name.capitalize(), getattr(cls, "description", "")))
+        out.append({"id": name, "label": label, "description": text})
+    return out
 
 
 class OrchestrationBody(BaseModel):
@@ -163,7 +173,9 @@ class OrchestrationBody(BaseModel):
 
 def _settings(eng: Engine) -> dict:
     c = eng.orchestrator.config
-    return {"router": c.router, "routers": list(ROUTERS), "residency_policy": c.residency_policy, "policies": sorted(POLICIES),
+    return {"router": eng.orchestrator.router_name, "routers": routers.names(), "router_info": routers.describe(),
+            "residency_policy": eng.orchestrator.policy.name, "policies": sorted(policies.available()),
+            "policy_info": _policy_info(),
             "preload": c.preload, "allow_downgrade": c.allow_downgrade, "approvals": c.approvals,
             "max_plan_steps": c.max_plan_steps}
 
@@ -178,14 +190,15 @@ def update_orchestration(body: OrchestrationBody, request: Request) -> dict:
     eng = engine(request)
     cfg = eng.orchestrator.config
     if body.router is not None:
-        if body.router not in ROUTERS:
-            raise HTTPException(400, f"Unknown router; choose one of {', '.join(ROUTERS)}")
+        if body.router not in routers.names():
+            raise HTTPException(400, f"Unknown router; choose one of {', '.join(routers.names())}")
         cfg.router = body.router
     if body.residency_policy is not None:
-        if body.residency_policy not in POLICIES:
-            raise HTTPException(400, f"Unknown policy; choose one of {', '.join(sorted(POLICIES))}")
+        available = policies.available()
+        if body.residency_policy not in available:
+            raise HTTPException(400, f"Unknown policy; choose one of {', '.join(sorted(available))}")
         cfg.residency_policy = body.residency_policy
-        eng.orchestrator.policy = make_policy(body.residency_policy)
+        eng.orchestrator.policy = policies.make_policy(body.residency_policy)
     if body.preload is not None:
         cfg.preload = body.preload
     if body.approvals is not None:
@@ -198,7 +211,7 @@ def update_orchestration(body: OrchestrationBody, request: Request) -> dict:
 
 @router.get("/routing/stats")
 def routing_stats(request: Request) -> dict:
-    """What the adaptive router has learned (per-model speeds and switch times, per-agent token use) and the
+    """What the cost-based routers have learned (per-model speeds and switch times, per-agent token use) and the
     cost model it currently plans with."""
     orch = engine(request).orchestrator
     costs = orch.model_costs()

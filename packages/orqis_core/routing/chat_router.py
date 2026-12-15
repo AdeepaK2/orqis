@@ -2,7 +2,7 @@
 
 A transparent rule-based router: classify the request, pick the role that fits, but keep
 using an already-loaded model when it is at least as capable, because on an 8 GB GPU a
-model switch costs seconds. Milestone 6 replaces this with the adaptive router.
+model switch costs seconds. Multi-agent runs use the workflow routers in ``registry.py``.
 """
 
 from __future__ import annotations

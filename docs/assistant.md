@@ -55,17 +55,22 @@ cookies, arbitrary JavaScript or raw debugging commands to the model. Browser se
 passwords, other extensions, and protected browser pages require direct user interaction.
 
 Windows tools inspect accessible controls and capture a bounded screenshot when visual interaction is needed.
-They can discover registered applications, open apps, focus windows, fill editable controls, use supported
-shortcuts, click and scroll. Grounded coordinate actions are available when accessibility controls are missing.
-Move covering windows out of the way when requested. Launched applications remain open after the assistant stops.
-Elevated/security windows, authentication dialogs and unsupported controls may require manual takeover.
+They can discover registered applications, open apps (optionally with a document, given its full path), focus
+windows, wait for a window or dialog to appear, and read a control's text. Actions: click, invoke (press a button
+without the mouse), double-click, right-click, select a list or menu item, replace an edit field's text, type
+keystrokes into the focused control, drag, scroll, and key combinations of Ctrl, Alt and Shift with one key.
+Grounded coordinate actions are available when accessibility controls are missing. Move covering windows out of the
+way when requested. Launched applications remain open after the assistant stops. Elevated/security windows,
+authentication dialogs and unsupported controls may require manual takeover. Shortcuts that act outside the target
+window (Windows-key shortcuts, Alt+Tab, Ctrl+Shift+Esc, Ctrl+Alt+Del) are never sent.
 
-Reading, navigation and identifiable preparation run automatically. Sending, buying, deletion, unclear clicks,
-visual coordinate actions and arbitrary Python/shell code require approval. Existing stricter tool permissions
-and connected-folder rules still apply. Read the proposed action, then choose **Approve** or say **approve**
-after the assistant finishes reading it. **Cancel**, denial and expired approvals never authorize execution.
-Approvals are bound to one action; changed controls must be inspected again. The assistant cannot operate
-its own approval UI.
+Reading, waiting, navigation and identifiable preparation run automatically. Sending, buying, deletion, unclear
+clicks, double-clicks that open items, drags, visual coordinate actions, typing a line break, shortcuts that are not
+plain navigation or copying, opening a document, and arbitrary Python/shell code require approval. Existing stricter
+tool permissions and connected-folder rules still apply. Read the proposed action, then choose **Approve** or say
+**approve** after the assistant finishes reading it. **Cancel**, denial and expired approvals never authorize
+execution. Approvals are bound to one action; changed controls must be inspected again. The assistant cannot operate
+its own approval UI, and only one task at a time can act on the desktop.
 
 ## History and memory
 

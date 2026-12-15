@@ -407,6 +407,14 @@ function Gallery({ images, onReuse }: { images: GalleryImage[]; onReuse: (img: G
                 }}
               />
               <IconAction label="Show in folder" icon={ExternalLink} onClick={() => window.orqis?.showInFolder(img.path)} />
+              <IconAction
+                label="Delete"
+                icon={Trash2}
+                danger
+                onClick={() => {
+                  if (window.confirm('Delete this image? The file is removed from your computer.')) void useImages.getState().deleteImage(img.id)
+                }}
+              />
             </div>
             {img.source !== 'page' && <Badge tone="blue">by an agent</Badge>}
           </figcaption>
@@ -416,9 +424,9 @@ function Gallery({ images, onReuse }: { images: GalleryImage[]; onReuse: (img: G
   )
 }
 
-function IconAction({ label, icon: Icon, onClick }: { label: string; icon: typeof Copy; onClick: () => void }): JSX.Element {
+function IconAction({ label, icon: Icon, onClick, danger }: { label: string; icon: typeof Copy; onClick: () => void; danger?: boolean }): JSX.Element {
   return (
-    <button onClick={onClick} aria-label={label} title={label} className="rounded-md p-1 text-muted hover:bg-surface-2 hover:text-ink">
+    <button onClick={onClick} aria-label={label} title={label} className={cn('rounded-md p-1 text-muted hover:bg-surface-2', danger ? 'hover:text-danger' : 'hover:text-ink')}>
       <Icon className="h-3.5 w-3.5" />
     </button>
   )

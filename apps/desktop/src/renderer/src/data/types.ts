@@ -1,6 +1,5 @@
 export type PageId =
   | 'assistant'
-  | 'home'
   | 'workspace'
   | 'projects'
   | 'agents'
@@ -11,8 +10,6 @@ export type PageId =
   | 'history'
   | 'settings'
   | 'images'
-  | 'automations'
-  | 'integrations'
 
 export type StepIcon = 'folder' | 'chart' | 'code' | 'shield' | 'file' | 'search' | 'brain' | 'pen'
 
@@ -105,7 +102,8 @@ export interface PlanCost {
 
 /** The router's plan for a run vs the static + LRU baseline, and what actually happened. */
 export interface RouteEstimate {
-  router: 'static' | 'greedy' | 'adaptive'
+  /** 'static', 'greedy' or an installed router plugin */
+  router: string
   policy: string
   plan: PlanCost
   baseline: PlanCost

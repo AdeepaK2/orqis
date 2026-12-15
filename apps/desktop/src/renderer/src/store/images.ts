@@ -130,6 +130,7 @@ interface ImagesState {
   download: (id: string) => Promise<void>
   cancelDownload: (id: string) => Promise<void>
   remove: (id: string) => Promise<void>
+  deleteImage: (id: string) => Promise<void>
   generate: (o: GenerateOptions) => Promise<boolean>
   cancel: () => Promise<void>
   onEvent: (type: string, data: unknown) => void
@@ -196,6 +197,12 @@ export const useImages = create<ImagesState>((set, get) => {
     remove: async (id) => {
       if (await call(() => api(`/api/images/models/${id}`, { method: 'DELETE' }))) useApp.getState().toast('Image model deleted')
       void get().refresh()
+    },
+    deleteImage: async (id) => {
+      if (await call(() => api(`/api/images/gallery/${id}`, { method: 'DELETE' }))) {
+        set({ gallery: get().gallery.filter((g) => g.id !== id) })
+        useApp.getState().toast('Image deleted')
+      }
     },
 
     generate: async (o) => {

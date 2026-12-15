@@ -174,14 +174,14 @@ function LiveResidency(): JSX.Element {
 function DemoResidency(): JSX.Element {
   const residency = useRun((s) => s.residency)
   const policy = useApp((s) => s.settings.residencyPolicy)
-  const policyName = { workflow: 'Workflow-aware', lru: 'Least recently used', static: 'Static' }[policy]
+  const policyName = ({ lru: 'Least recently used', static: 'Static' } as Record<string, string>)[policy] ?? policy
   return (
     <Card>
       <CardHeader
         icon={Layers}
         title="Model Residency"
         action={
-          <span title={`Policy: ${policyName}. Models are kept in VRAM based on which steps need them next; others load on demand.`} className="cursor-help text-muted">
+          <span title={`Policy: ${policyName}. The policy decides which models stay in VRAM when a step needs room; others load on demand.`} className="cursor-help text-muted">
             <Info className="h-[18px] w-[18px]" />
           </span>
         }
