@@ -15,6 +15,47 @@ import uuid
 import winreg
 from pathlib import Path
 
+# Mirrors orqis_core.computer.policy: the worker runs in its own isolated runtime and re-checks what it sends.
+DOCUMENT_TYPES = {
+    ".txt", ".md", ".csv", ".tsv", ".json", ".log", ".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt", ".pdf",
+    ".png", ".jpg", ".jpeg", ".gif", ".bmp",
+}
+NAMED_KEYS = {
+    "ENTER", "TAB", "ESC", "SPACE", "BACKSPACE", "DELETE", "HOME", "END", "PGUP", "PGDN", "INSERT",
+    "UP", "DOWN", "LEFT", "RIGHT", *(f"F{n}" for n in range(1, 13)),
+}
+REFUSED_KEYS = {"CTRL+ALT+DELETE", "CTRL+SHIFT+ESC", "ALT+TAB", "ALT+SHIFT+TAB", "CTRL+ESC", "ALT+ESC"}
+MODIFIER_CODES = {"CTRL": "^", "ALT": "%", "SHIFT": "+"}
+
+
+def key_sequence(keys: str) -> str:
+    """pywinauto send_keys sequence for a canonical combination such as CTRL+SHIFT+S."""
+    *mods, key = keys.split("+")
+    if keys in REFUSED_KEYS or any(m not in MODIFIER_CODES for m in mods) or len(set(mods)) != len(mods):
+        raise ValueError("Unsupported shortcut")
+    if key in NAMED_KEYS:
+        code = "{" + key + "}"
+    elif re.fullmatch(r"[A-Z0-9]", key):
+        code = key.lower()
+    else:
+        raise ValueError("Unsupported shortcut")
+    return "".join(MODIFIER_CODES[m] for m in mods) + code
+
+
+def keystrokes(text: str) -> str:
+    """Literal text as a send_keys sequence: special characters escaped, newlines and tabs as keys."""
+    out = []
+    for ch in text:
+        if ch in "{}+^%~()":
+            out.append("{" + ch + "}")
+        elif ch == "\n":
+            out.append("{ENTER}")
+        elif ch == "\t":
+            out.append("{TAB}")
+        elif ch != "\r":
+            out.append(ch)
+    return "".join(out)
+
 
 def main() -> None:
     # Set awareness before pywinauto initializes its own DPI defaults.
@@ -96,6 +137,61 @@ def main() -> None:
         image.save(buf, format="PNG")
         return base64.b64encode(buf.getvalue()).decode(), image.width, image.height, bounds
 
+    def focused_is_password():
+        from pywinauto.uia_defines import IUIA
+
+        element = IUIA().iuia.GetFocusedElement()
+        return bool(element and element.CurrentIsPassword)
+
+    def read_text(control):
+        if bool(control.element_info.element.CurrentIsPassword):
+            raise ValueError("Password fields are never read")
+        for read in (
+            lambda: control.iface_value.CurrentValue,
+            lambda: control.iface_text.DocumentRange.GetText(-1),
+            control.window_text,
+        ):
+            try:
+                text = read()
+            except Exception:  # noqa: BLE001, S112 - try the next UIA pattern
+                continue
+            if text:
+                return str(text)[:4000]
+        return ""
+
+    def select(control, text):
+        role = control.element_info.control_type
+        try:
+            if role == "ComboBox" and text:
+                control.select(text)
+            elif role == "ComboBox":
+                control.expand()
+            else:
+                control.select()
+        except Exception as e:  # surface pattern/option errors to the model
+            raise ValueError(f"Could not select: {e}"[:300]) from e
+
+    def wait_for(w, text, seconds):
+        needle = text.strip().lower()
+        if not needle:
+            raise ValueError("Say what text to wait for")
+        pid = w.process_id()
+        deadline = time.monotonic() + max(1, min(15, int(seconds or 10)))
+        while True:
+            for other in desktop.windows(process=pid):
+                title = other.window_text()
+                if other.is_visible() and needle in title.lower():
+                    return {"found": True, "window_id": str(other.handle), "title": title[:180]}
+            try:
+                for control in w.descendants()[:400]:
+                    if needle in control.window_text().lower():
+                        return {"found": True, "window_id": str(w.handle), "title": w.window_text()[:180]}
+            except Exception:  # noqa: BLE001, S110 - the window may change or close while waiting
+                pass
+            if time.monotonic() > deadline:
+                return {"found": False, "message": "Not found yet; inspect the window to see its current state"}
+            time.sleep(0.4)
+
     def dispatch(item):
         nonlocal protected
         op = item["op"]
@@ -132,13 +228,26 @@ def main() -> None:
             executable = applications().get(name.lower()) or shutil.which(name)
             if not executable or Path(executable).suffix.lower() != ".exe":
                 raise ValueError("Application not found; use its full .exe path")
+            command = [executable]
+            if item.get("file"):
+                target = Path(item["file"])
+                if not target.is_absolute() or not target.exists():
+                    raise ValueError("File not found; give its full path")
+                target = target.resolve()
+                if target.is_dir() and Path(executable).name.lower() != "explorer.exe":
+                    raise ValueError("Only Explorer opens folders")
+                if target.is_file() and target.suffix.lower() not in DOCUMENT_TYPES:
+                    raise ValueError("Only documents and images can be opened this way")
+                command.append(str(target))
             # Apps belong to the user and must outlive the worker's kill-on-close job.
-            process = subprocess.Popen([executable], close_fds=True, creationflags=subprocess.CREATE_BREAKAWAY_FROM_JOB)
+            process = subprocess.Popen(command, close_fds=True, creationflags=subprocess.CREATE_BREAKAWAY_FROM_JOB)
             return {"pid": process.pid, "message": "Application launched; list windows to inspect it"}
         w = window(item["window_id"], op == "focus")
         if op == "focus":
             w.set_focus()
             return {"title": w.window_text()}
+        if op == "wait":
+            return wait_for(w, item["text"], item.get("seconds"))
         if op == "inspect":
             controls, refs = [], {}
             for control in w.descendants()[:240]:
@@ -190,17 +299,6 @@ def main() -> None:
             or time.monotonic() - snapshot["created"] > 300
         ):
             raise ValueError("Window observation is stale; inspect the window again")
-        w.set_focus()
-        if ctypes.windll.user32.GetForegroundWindow() != w.handle:
-            raise ValueError("Could not focus the target window; no input was sent")
-
-        def click_at(x, y):
-            point = wintypes.POINT(x, y)
-            hit = ctypes.windll.user32.WindowFromPoint(point)
-            if ctypes.windll.user32.GetAncestor(hit, 2) != w.handle:
-                raise ValueError("Another window covers the target; move it away and inspect again")
-            mouse.click(coords=(x, y))
-
         control = snapshot["controls"].get(item.get("element_id"))
         if op == "validate":
             if not control:
@@ -210,43 +308,77 @@ def main() -> None:
                 "role": control.element_info.control_type,
                 "password": bool(control.element_info.element.CurrentIsPassword),
             }
-        if op in {"click", "type"} and not control:
+        if item.get("element_id") and not control:
             raise ValueError("Unknown control; inspect the window again")
-        if op == "click":
-            l, t, r, b = rect(control)
-            click_at((l + r) // 2, (t + b) // 2)
+        if op == "read_text":
+            # Read-only: no focus change, and the observation stays valid.
+            return {"text": read_text(control)}
+        w.set_focus()
+        if ctypes.windll.user32.GetForegroundWindow() != w.handle:
+            raise ValueError("Could not focus the target window; no input was sent")
+
+        def target(element_key, x_key, y_key):
+            """Screen point of an inspected control's centre, or of screenshot coordinates."""
+            ctl = snapshot["controls"].get(item.get(element_key)) if item.get(element_key) else None
+            if item.get(element_key) and ctl is None:
+                raise ValueError("Unknown control; inspect the window again")
+            if ctl is not None:
+                l, t, r, b = rect(ctl)
+                point = ((l + r) // 2, (t + b) // 2)
+            elif item.get(x_key) is not None and item.get(y_key) is not None:
+                x, y = int(item[x_key]), int(item[y_key])
+                if not (0 <= x < snapshot["width"] and 0 <= y < snapshot["height"]):
+                    raise ValueError("Coordinates are outside the screenshot")
+                l, t, r, b = snapshot["bounds"]
+                point = (l + round(x * (r - l) / snapshot["width"]), t + round(y * (b - t) / snapshot["height"]))
+            else:
+                raise ValueError("Give an element_id or screenshot coordinates")
+            hit = ctypes.windll.user32.WindowFromPoint(wintypes.POINT(*point))
+            if ctypes.windll.user32.GetAncestor(hit, 2) != w.handle:
+                raise ValueError("Another window covers the target; move it away and inspect again")
+            return point
+
+        if op in {"click", "click_coordinate"}:
+            mouse.click(coords=target("element_id", "x", "y"))
+        elif op == "double_click":
+            mouse.double_click(coords=target("element_id", "x", "y"))
+        elif op == "right_click":
+            mouse.right_click(coords=target("element_id", "x", "y"))
+        elif op == "invoke":
+            try:
+                control.invoke()
+            except Exception as e:  # not every control supports InvokePattern
+                raise ValueError("This control cannot be invoked; use click") from e
+        elif op == "select":
+            select(control, item.get("text"))
         elif op == "type":
             if bool(control.element_info.element.CurrentIsPassword):
                 raise ValueError("Enter passwords yourself")
             if hasattr(control, "set_edit_text"):
                 control.set_edit_text(item["text"])
             else:
-                raise ValueError("This control is not an editable field; use a grounded visual action")
-        elif op == "click_coordinate":
-            x, y = int(item["x"]), int(item["y"])
-            if not (0 <= x < snapshot["width"] and 0 <= y < snapshot["height"]):
-                raise ValueError("Coordinates are outside the screenshot")
-            l, t, r, b = snapshot["bounds"]
-            click_at(l + round(x * (r - l) / snapshot["width"]), t + round(y * (b - t) / snapshot["height"]))
+                raise ValueError("This control is not an editable field; use type_text")
+        elif op == "type_text":
+            if control is not None:
+                control.set_focus()
+            if focused_is_password():
+                raise ValueError("Enter passwords yourself")
+            if ctypes.windll.user32.GetForegroundWindow() != w.handle:
+                raise ValueError("The target window lost focus; no input was sent")
+            keyboard.send_keys(keystrokes(item["text"]), with_spaces=True, with_tabs=True, with_newlines=True)
+        elif op == "drag":
+            start, end = target("element_id", "x", "y"), target("to_element_id", "to_x", "to_y")
+            mouse.press(coords=start)
+            try:
+                for step in range(1, 11):  # move in steps so the app sees a drag, not a jump
+                    time.sleep(0.03)
+                    mouse.move(coords=(
+                        start[0] + (end[0] - start[0]) * step // 10, start[1] + (end[1] - start[1]) * step // 10
+                    ))
+            finally:
+                mouse.release(coords=end)
         elif op == "hotkey":
-            keys = item["keys"].upper()
-            allowed = {
-                "TAB": "{TAB}",
-                "SHIFT+TAB": "+{TAB}",
-                "ENTER": "{ENTER}",
-                "ESC": "{ESC}",
-                "CTRL+A": "^a",
-                "CTRL+C": "^c",
-                "CTRL+F": "^f",
-                "CTRL+S": "^s",
-                "DOWN": "{DOWN}",
-                "UP": "{UP}",
-                "LEFT": "{LEFT}",
-                "RIGHT": "{RIGHT}",
-            }
-            if keys not in allowed:
-                raise ValueError("Unsupported shortcut")
-            keyboard.send_keys(allowed[keys])
+            keyboard.send_keys(key_sequence(item["keys"]))
         elif op == "scroll":
             l, t, r, b = rect(w)
             mouse.scroll(coords=((l + r) // 2, (t + b) // 2), wheel_dist=max(-10, min(10, int(item["amount"]))))

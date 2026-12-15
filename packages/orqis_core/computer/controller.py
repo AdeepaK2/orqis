@@ -10,6 +10,36 @@ from __future__ import annotations
 
 import os
 
+from orqis_core.computer.policy import ELEMENT_ACTIONS, READ_ONLY_ACTIONS, check_launch_file, normalize_keys
+
+# What each action needs besides window_id/snapshot_id. A tuple of alternatives means "one of these sets".
+_TARGET = (("element_id",), ("x", "y"))
+REQUIRED = {
+    **{a: (("element_id",),) for a in ELEMENT_ACTIONS},
+    "type": (("element_id", "text"),),
+    "type_text": (("text",),),
+    "hotkey": (("keys",),),
+    "scroll": (("amount",),),
+    "click_coordinate": (("x", "y"),),
+    "double_click": _TARGET,
+    "right_click": _TARGET,
+}
+# Element actions validate their control before approval (and again after it, to detect a change).
+VALIDATED = ELEMENT_ACTIONS | {"double_click", "right_click", "type_text", "drag"}
+
+
+def check_args(action: str, args: dict) -> None:
+    """Reject an action whose target or input is missing, before anyone is asked to approve it."""
+    if action == "drag":
+        ok = any(all(k in args for k in keys) for keys in _TARGET) and (
+            "to_element_id" in args or ("to_x" in args and "to_y" in args)
+        )
+    else:
+        ok = any(all(k in args for k in keys) for keys in REQUIRED.get(action, ((),)))
+    if not ok:
+        needs = " or ".join("+".join(keys) for keys in REQUIRED.get(action, _TARGET))
+        raise ValueError(f"{action} needs {needs}" + (" and to_element_id or to_x+to_y" if action == "drag" else ""))
+
 
 class DesktopBusy(RuntimeError):
     """Another task is driving the mouse and keyboard."""
@@ -45,13 +75,21 @@ class ComputerController:
             self.snapshots.clear()
 
     # ---- actions --------------------------------------------------------------------------------
-    async def check_action(self, args: dict, owner: str) -> dict | None:
-        """Validate a desktop_action against the current observation. Returns the target control for
-        element actions, so the caller can decide approval and later detect a change."""
+    async def check(self, name: str, args: dict, owner: str) -> dict | None:
+        """Validate a desktop call before approval. For an action on a control, returns that control, so the
+        caller can decide approval and later detect a change."""
+        if name == "desktop_launch" and args.get("file"):
+            check_launch_file(args["file"])
+        if name != "desktop_action":
+            return None
         snapshot = self.snapshots.get(args["snapshot_id"])
         if not snapshot or snapshot.get("window_id") != args["window_id"] or snapshot.get("owner") != owner:
             raise ValueError("Inspect the target again before acting")
-        if args["action"] in {"click", "type"}:
+        action = args["action"]
+        check_args(action, args)
+        if action == "hotkey":
+            normalize_keys(args["keys"])
+        if action in VALIDATED and args.get("element_id"):
             return await self.validate(args)
         return None
 
@@ -65,12 +103,14 @@ class ComputerController:
         operation = name.split("_", 1)[1]
         op = {"windows": "list", "action": args.get("action")}.get(operation, operation)
         wire = {k: v for k, v in args.items() if k != "action"}
+        if op == "hotkey":
+            wire["keys"] = normalize_keys(args["keys"])
         await self.worker.call("configure", {"protected_pids": self.protected()})
         output = await self.worker.call(op, wire)
         if operation == "inspect":
             self.snapshots.clear()
             self.snapshots[output["snapshot_id"]] = {**wire, "owner": owner, "controls": output.get("controls", [])}
-        elif operation in {"action", "focus"}:
+        elif invalidates(name, args):
             self.snapshots.clear()
         return output
 
@@ -79,3 +119,10 @@ class ComputerController:
         await self.worker.stop()
         self.snapshots.clear()
         self.release()
+
+
+def invalidates(name: str, args: dict) -> bool:
+    """Whether a successful call changes the screen, making the current observation stale."""
+    if name == "desktop_action":
+        return args.get("action") not in READ_ONLY_ACTIONS
+    return name == "desktop_focus"

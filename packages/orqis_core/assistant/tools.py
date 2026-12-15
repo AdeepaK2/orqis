@@ -9,6 +9,7 @@ import time
 import uuid
 from types import SimpleNamespace
 
+from orqis_core.computer.controller import invalidates
 from orqis_core.computer.policy import needs_approval, validate_args
 from orqis_core.computer.specs import COMMON, DESKTOP, I, S
 from orqis_core.tools.registry import ApprovalRequest, ToolResult, ToolSpec, _obj
@@ -51,6 +52,7 @@ SPECS = [
     DESKTOP["desktop_launch"],
     DESKTOP["desktop_focus"],
     DESKTOP["desktop_inspect"],
+    DESKTOP["desktop_wait"],
     DESKTOP["desktop_action"],
 ]
 BY_NAME = {s.name: s for s in SPECS}
@@ -131,8 +133,8 @@ class AssistantTools:
             if permission == "deny":
                 return result("denied", error="This tool group is disabled")
             element = None
-            if name == "desktop_action":
-                element = await self.computer.check_action(args, self.owner)
+            if spec.group == "desktop":
+                element = await self.computer.check(name, args, self.owner)
             elif name == "browser_action":
                 snapshot = self.snapshots.get(args["snapshot_id"])
                 if not snapshot or snapshot.get("tab_id") != args["tab_id"]:
@@ -170,7 +172,7 @@ class AssistantTools:
             operation = name.split("_", 1)[1]
             if spec.group == "desktop":
                 output = await self.computer.run(name, args, self.owner)
-                if operation in {"inspect", "action", "focus"}:
+                if operation == "inspect" or invalidates(name, args):
                     self.snapshots.clear()  # one current observation across browser and desktop
                 return result("ok", output)
             op = {"tabs": "tabs", "action": args.get("action")}.get(operation, operation)
