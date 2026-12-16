@@ -250,7 +250,7 @@ async def test_missing_chart_is_a_warning(env) -> None:
     assert "trend.png was not created." in orch.get(info["run_id"]).final
 
 
-# ---- milestone 6: adaptive routing, workflow-aware residency, preloading, learning ---------------
+# ---- milestone 6: cost-based routing, residency, preloading, learning ---------------------------
 TWO_STEPS = {**PLAN, "steps": [{**PLAN["steps"][0]}, {**PLAN["steps"][1], "checkpoint": False}]}  # data → writing, both 4B
 
 
