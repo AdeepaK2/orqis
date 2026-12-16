@@ -67,13 +67,15 @@ New-Item -ItemType Directory -Force $out | Out-Null
 
 $unpacked = Join-Path $cache "python-$PythonVersion"
 Assert-BuildPath $unpacked $cache
-if (-not (Test-Path (Join-Path $unpacked "tools\python.exe"))) {
-    if (Test-Path $unpacked) { Remove-Item -Recurse -Force $unpacked }
-    # .nupkg is a zip; Expand-Archive insists on the extension.
-    $zip = Join-Path $cache "python.$PythonVersion.zip"
-    Copy-Item $pkg $zip -Force
-    Expand-Archive $zip $unpacked -Force
-    Remove-Item $zip
+$extractionComplete = Join-Path $unpacked ".complete"
+$bundledPython = Join-Path $unpacked "tools\python.exe"
+if (!(Test-Path -LiteralPath $extractionComplete -PathType Leaf) -or !(Test-Path -LiteralPath $bundledPython -PathType Leaf)) {
+    if (Test-Path -LiteralPath $unpacked) { Remove-Item -LiteralPath $unpacked -Recurse -Force }
+    # A NuGet package is a ZIP. Use the overload available in Windows PowerShell 5.1.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::ExtractToDirectory($pkg, $unpacked)
+    if (!(Test-Path -LiteralPath $bundledPython -PathType Leaf)) { throw "The Python package does not contain tools\python.exe." }
+    New-Item -ItemType File -Path $extractionComplete | Out-Null
 }
 Copy-Item -Recurse (Join-Path $unpacked "tools") (Join-Path $out "python")
 $py = Join-Path $out "python\python.exe"
