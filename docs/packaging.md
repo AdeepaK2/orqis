@@ -20,8 +20,15 @@ npm.cmd run dist
 3. **Copies the engine source**, keeping the repository layout: `packages/orqis_core`, `apps/api`, `configs`, `LICENSE` and `NOTICE`.
 4. **Checks that the bundled engine imports.**
 
-`dist` runs `build:engine`, `electron-vite build` and then electron-builder (pinned to 25.1.8,
+`dist` runs `build:engine`, `electron-vite build` and then electron-builder (pinned to 26.18.0,
 run through `npx`). electron-builder copies `build/engine` into the app's `resources/engine`.
+
+The installer is built with NSIS 3.12, which `scripts\prepare-nsis.ps1` downloads and checks
+against electron-builder's pinned SHA-256. electron-builder's default NSIS 3.0.4 builds installers
+that crash (0xC0000005 in the System plug-in) on Windows 11 24H2 and Windows Server 2025. Its own
+NSIS 3.12 toolset runs `makensis` through a `.cmd` wrapper that breaks quoted arguments, so the
+script assembles a folder for `ELECTRON_BUILDER_NSIS_DIR` and electron-builder runs `makensis.exe`
+directly.
 The engine is rebuilt on every packaging run so stale source cannot enter a new installer.
 Use `npm.cmd run build:engine` separately when you only need to inspect the engine bundle.
 
