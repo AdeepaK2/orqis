@@ -28,6 +28,13 @@ param(
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"  # Invoke-WebRequest is very slow with the progress bar
 
+# Started from PowerShell 7 (as on GitHub's Windows runners), Windows PowerShell 5.1 inherits its
+# PSModulePath and autoloads PowerShell 7's copies of built-in modules (Archive, Security, ...),
+# which don't load on .NET Framework. Drop PowerShell 7's module folders so 5.1 uses its own.
+if ($PSVersionTable.PSEdition -eq "Desktop") {
+    $env:PSModulePath = (($env:PSModulePath -split ";") | Where-Object { $_ -and $_ -notmatch '\\PowerShell\\' }) -join ";"
+}
+
 $repo = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $out = Join-Path $repo "apps\desktop\build\engine"
 $cache = Join-Path $repo "apps\desktop\build\.cache"
