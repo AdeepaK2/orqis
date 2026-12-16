@@ -19,7 +19,7 @@
     "test": "node --test ../../tests/assistant_frontend.test.cjs",
     "test:smoke": "node ../../tests/desktop_smoke.cjs",
     "build:engine": "powershell -NoProfile -ExecutionPolicy Bypass -File ../../scripts/build-engine.ps1",
-    "dist": "npm run build:engine && electron-vite build && npx --yes electron-builder@25.1.8 --win"
+    "dist": "npm run build:engine && electron-vite build && powershell -NoProfile -ExecutionPolicy Bypass -Command \"$env:ELECTRON_BUILDER_NSIS_DIR = & ../../scripts/prepare-nsis.ps1; npx --yes electron-builder@26.18.0 --win; exit $LASTEXITCODE\""
   },
   "build": {
     "appId": "app.orqis.studio",
